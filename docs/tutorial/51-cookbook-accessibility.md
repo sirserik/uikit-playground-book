@@ -502,8 +502,9 @@ func configureAccessibility(of cell: UITableViewCell,
 ```
 
 Прозвучит: «Купить молоко, 12 мая, есть вложение». Если по ячейке
-можно нажать и открыть заметку, добавь `cell.accessibilityTraits
-.insert(.button)` — тогда VoiceOver допишет «кнопка». Иконку скрепки
+можно нажать и открыть заметку, добавь
+`cell.accessibilityTraits.insert(.button)` — тогда VoiceOver допишет
+«кнопка». Иконку скрепки
 мы озвучили словами, а сама по себе она больше не звучит:
 ячейка стала элементом, и её дочерние view VoiceOver не видит.
 
@@ -565,7 +566,7 @@ func makeCloseButton() -> UIButton {
 - [UIAccessibility.isReduceMotionEnabled](https://developer.apple.com/documentation/uikit/uiaccessibility/isreducemotionenabled) — пользователь просит уменьшить движение.
 - [UIAccessibility.isDarkerSystemColorsEnabled](https://developer.apple.com/documentation/uikit/uiaccessibility/isdarkersystemcolorsenabled) — включено Increase Contrast.
 - [UITraitCollection.accessibilityContrast](https://developer.apple.com/documentation/uikit/uitraitcollection/accessibilitycontrast) — контраст как характеристика окружения.
-- [isAccessibilityElement](https://developer.apple.com/documentation/uikit/uiaccessibilityelement/isaccessibilityelement) — по умолчанию `false`, у контролов UIKit — `true`.
+- [isAccessibilityElement](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/isaccessibilityelement) — по умолчанию `false`, у контролов UIKit — `true`.
 - [UIViewController.viewIsAppearing(_:)](https://developer.apple.com/documentation/uikit/uiviewcontroller/viewisappearing(_:)) — момент, когда trait collection и геометрия уже актуальны.
 - [accessibilityLabel](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/accessibilitylabel) — короткое имя элемента для VoiceOver.
 - [accessibilityHint](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/accessibilityhint) — подсказка о результате действия.

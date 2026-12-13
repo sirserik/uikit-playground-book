@@ -31,7 +31,7 @@
 
 **Фреймворки под `import UIKit`** — Foundation (`NSObject`, `NotificationCenter`), Core Graphics (`CGRect`, `CGFloat` — структуры), Core Animation (`CALayer`, `CAAnimation`) и сам UIKit. Префикс имени (`NS`, `CG`, `CA`, `UI`) подсказывает, откуда класс. (гл. 0)
 
-**Цепочка ответчиков (responder chain)** — порядок передачи необработанного события: view → его view controller → superview → … → окно → сцена → `UIApplication` → `AppDelegate`. Правило «кто следующий» задаёт свойство `next`. (гл. 0, 3)
+**Цепочка ответчиков (responder chain)** — порядок передачи необработанного события: view → superview → … → корневая view экрана → её view controller → … → окно → сцена → `UIApplication` → `AppDelegate`. Правило «кто следующий» задаёт свойство `next`. (гл. 0, 3)
 
 **Экран — не view (`UIViewController`)** — view controller наследует `UIResponder`, а не `UIView`: у него нет `frame` и `addSubview`, он управляет своим `view`, который создаётся лениво через `loadView`. (гл. 0, 1, 22)
 

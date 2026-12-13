@@ -121,8 +121,8 @@ nonisolated enum SharedTodoStore {
 - `nonisolated` у `Todo` и `SharedTodoStore` — потому что файл входит в
   **оба** таргета. В приложении по умолчанию всё на главном акторе, в
   виджете — нет. Без `nonisolated` в приложении эти типы стали бы
-  «главноакторными», и код интента из 42.8, который выполняется вне
-  главного актора, не смог бы их вызвать: компилятор ответил бы
+  «главноакторными», и код интента из 42.10 (`ToggleTodoIntent`), чей
+  `perform()` выполняется вне главного актора, не смог бы их вызвать: компилятор ответил бы
   «main actor-isolated static method 'load()' cannot be called from
   outside of the actor». Мы поймали эту ошибку на проверке.
 - `UserDefaults(suiteName:)` — общие настройки группы приложений,
@@ -633,15 +633,13 @@ nonisolated struct DeliveryAttributes: ActivityAttributes {
 ```swift
 @available(iOS 16.2, *)
 final class DeliveryTracker {
-    private var activity: Activity<DeliveryAttributes>?
-
     func start(orderId: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             print("Live Activities выключены в настройках")
             return
         }
         do {
-            activity = try Activity.request(
+            _ = try Activity.request(
                 attributes: DeliveryAttributes(orderId: orderId),
                 content: ActivityContent(
                     state: .init(stage: "Готовится", minutesRemaining: 25),
@@ -655,19 +653,22 @@ final class DeliveryTracker {
     }
 
     func update(stage: String, minutes: Int) async {
-        await activity?.update(
-            ActivityContent(state: .init(stage: stage, minutesRemaining: minutes),
-                            staleDate: nil)
-        )
+        for activity in Activity<DeliveryAttributes>.activities {
+            await activity.update(
+                ActivityContent(state: .init(stage: stage, minutesRemaining: minutes),
+                                staleDate: nil)
+            )
+        }
     }
 
     func finish() async {
-        await activity?.end(
-            ActivityContent(state: .init(stage: "Доставлено", minutesRemaining: 0),
-                            staleDate: nil),
-            dismissalPolicy: .default
-        )
-        activity = nil
+        for activity in Activity<DeliveryAttributes>.activities {
+            await activity.end(
+                ActivityContent(state: .init(stage: "Доставлено", minutesRemaining: 0),
+                                staleDate: nil),
+                dismissalPolicy: .default
+            )
+        }
     }
 }
 ```
@@ -676,12 +677,20 @@ final class DeliveryTracker {
   выключить Live Activities для приложения в настройках.
 - `Activity.request(attributes:content:pushType:)` — с iOS 16.2.
   `pushType: nil` — обновляем только из приложения; с `.token` можно
-  обновлять пушами с сервера (тип пуша `liveactivity`, глава 41).
+  обновлять пушами с сервера (заголовок `apns-push-type: liveactivity`;
+  как устроены пуши и ключ `.p8` — глава 41).
 - `staleDate` — момент, после которого данные считаются устаревшими
   (`nil` — не устаревают).
 - `end(_:dismissalPolicy: .default)` — финальное состояние «Доставлено»
   остаётся на экране блокировки какое-то время, чтобы человек увидел
   итог.
+- `Activity<DeliveryAttributes>.activities` — запущенные активности этого
+  типа. Мы не храним `Activity` в свойстве класса: `Activity` — класс без
+  `Sendable`, а его `update` и `end` выполняются вне главного актора, и на
+  `await activity?.update(...)` у главноакторного свойства Swift 6 отвечает
+  «sending 'self.activity.some' risks causing data races». Мы поймали эту
+  ошибку на проверке; список `activities` каждый раз берётся заново и в
+  такой вызов передаётся без ошибок.
 
 Ограничения из документации ActivityKit:
 
@@ -736,7 +745,7 @@ struct DeliveryLiveActivity: Widget {
 нажатию), **compact** (две половинки слева и справа от камеры) и
 **minimal** (маленький кружок, когда активностей несколько). Эту
 структуру добавляешь в `WidgetBundle` из 42.9 (с проверкой
-`if #available(iOS 16.2, *)`).
+`if #available(iOS 16.1, *)`).
 
 ## 42.12 Что когда использовать
 

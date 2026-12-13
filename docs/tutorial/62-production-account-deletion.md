@@ -418,8 +418,9 @@ func checkAppleCredential(userID: String) async -> Bool {
 }
 ```
 
-`credentialState(forUserID:)` возвращает `.authorized`, `.revoked` или
-`.notFound`. Если `.revoked` — человек сам отключил приложение от
+`credentialState(forUserID:)` возвращает `.authorized`, `.revoked`,
+`.notFound` или `.transferred` (аккаунт перенесён вместе с приложением
+другой команде разработчиков). Если `.revoked` — человек сам отключил приложение от
 Apple ID; сессию в приложении стоит завершить. Этот метод **не
 отзывает** токены — он только читает состояние.
 

@@ -766,10 +766,10 @@ func pressAnimation(_ button: UIButton) {
 
 ## Apple Developer Documentation
 
-- [UIView.animate(withDuration:animations:)](https://developer.apple.com/documentation/uikit/uiview/1622418-animate) — базовая блочная анимация.
-- [UIView.animate(withDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:)](https://developer.apple.com/documentation/uikit/uiview/1622594-animate) — пружинная анимация.
-- [UIView.animateKeyframes(withDuration:delay:options:animations:completion:)](https://developer.apple.com/documentation/uikit/uiview/1622552-animatekeyframes) — последовательность через ключевые кадры.
-- [UIView.transition(with:duration:options:animations:completion:)](https://developer.apple.com/documentation/uikit/uiview/1622574-transition) — наплыв и переворот между view.
+- [UIView.animate(withDuration:animations:)](https://developer.apple.com/documentation/uikit/uiview/animate(withduration:animations:)) — базовая блочная анимация.
+- [UIView.animate(withDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:)](https://developer.apple.com/documentation/uikit/uiview/animate(withduration:delay:usingspringwithdamping:initialspringvelocity:options:animations:completion:)) — пружинная анимация.
+- [UIView.animateKeyframes(withDuration:delay:options:animations:completion:)](https://developer.apple.com/documentation/uikit/uiview/animatekeyframes(withduration:delay:options:animations:completion:)) — последовательность через ключевые кадры.
+- [UIView.transition(with:duration:options:animations:completion:)](https://developer.apple.com/documentation/uikit/uiview/transition(with:duration:options:animations:completion:)) — наплыв и переворот между view.
 - [UIViewPropertyAnimator](https://developer.apple.com/documentation/uikit/uiviewpropertyanimator) — пауза / перемотка / реверс, iOS 10+.
 - [UIViewPropertyAnimator.scrubsLinearly](https://developer.apple.com/documentation/uikit/uiviewpropertyanimator/scrubslinearly) — линейная перемотка `fractionComplete` (по умолчанию `true`, iOS 11+).
 - [UIView.layoutIfNeeded()](https://developer.apple.com/documentation/uikit/uiview/layoutifneeded()) — раскладывает поддерево от view-получателя; почему вызывать у общего предка.

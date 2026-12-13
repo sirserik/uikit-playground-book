@@ -589,7 +589,7 @@ final class HeroNavigationController: UINavigationController,
 Контроллер навигации сам себе делегат — это удобно: `delegate`
 хранится **слабой** ссылкой (`weak` в `UINavigationController.h`), и
 отдельный объект-делегат, созданный «на лету» и никем не удержанный,
-исчез бы сразу. Swift 6.3 на присваивание `nav.delegate = Del()`
+исчез бы сразу. Компилятор Swift на присваивание `nav.delegate = Del()`
 выдаёт предупреждение «weak reference will always be nil because the
 referenced object is deallocated here», но собирает. Свой контроллер
 никуда не денется, пока жива стопка.
@@ -834,7 +834,7 @@ iOS 15 это касалось только панелей с большими �
 - [`UINavigationControllerDelegate`](https://developer.apple.com/documentation/uikit/uinavigationcontrollerdelegate) — выдаёт аниматоры для push и pop.
 - [`UIPercentDrivenInteractiveTransition`](https://developer.apple.com/documentation/uikit/uipercentdriveninteractivetransition) — интерактивный переход, управляемый пальцем.
 - [`UINavigationController.interactivePopGestureRecognizer`](https://developer.apple.com/documentation/uikit/uinavigationcontroller/interactivepopgesturerecognizer) — системный свайп назад от края.
-- [HIG — Navigation bars](https://developer.apple.com/design/human-interface-guidelines/navigation-bars) — Apple про заголовки, кнопки и иерархию.
+- [HIG — Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars) — Apple про заголовки, кнопки и иерархию (в HIG для iOS 26 раздел «Navigation bars» перенаправляет сюда).
 - [HIG — Modality](https://developer.apple.com/design/human-interface-guidelines/modality) — когда показывать экран модально.
 
 → [Глава 27. Cookbook — типы ячеек](./44-cookbook-cells.md)

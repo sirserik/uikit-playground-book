@@ -974,7 +974,7 @@ private func setupGestures() {
 }
 ```
 
-**Pan** («панорамирование») — жест «положил палец и тянешь». 
+**Pan** («панорамирование») — жест «положил палец и тянешь».
 `UIScreenEdgePanGestureRecognizer` — его вариант, который срабатывает только
 если палец начал движение у самого края экрана. Мы открываем шторку именно
 от края, а не любым горизонтальным свайпом: иначе жест конфликтовал бы с
@@ -1171,7 +1171,7 @@ extension CustomTabBarViewController {
 `UINavigationController` — в playground'е так и есть. Экран без навигационной
 панели сегмент просто не покажет.
 
-> **Как мы проверяли.** Все пять файлов главы (`Containment`, `Tab`,
+> **Как мы проверяли.** Все шесть файлов главы (`Containment`, `Tab`,
 > `FloatingTabBarContainer`, `TopTabsContainer`, `DrawerContainer`,
 > `CustomTabBarViewController`) собраны в отдельном проекте командой
 > `xcodebuild` для симулятора, iOS 15.0 deployment target, Swift 6 с

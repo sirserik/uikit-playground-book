@@ -502,9 +502,9 @@ final class AppListViewController: UITableViewController {
 `dequeueReusableCell(withIdentifier:for:)` — «дай ячейку из запаса,
 а если там пусто — создай новую» (класс для создания мы указали в
 `register`). Перед выдачей ячейки из запаса таблица зовёт у неё
-`prepareForReuse()`, но, по документации Apple, этот метод сбрасывает
+`prepareForReuse()`, но, по документации Apple, в нём сбрасывают
 только служебное состояние — выделение, подсветку, `alpha`, — а не
-содержимое.
+содержимое: его должен заново задать `cellForRowAt`.
 
 Отсюда правило: в `cellForRowAt` нужно **заново задать всё**, что
 отличается между строками. Ячейка может прийти из запаса с данными
@@ -522,7 +522,7 @@ mini-app.
 (протокол `UIContentConfiguration`), а не view: заполняем поля и
 присваиваем конфигурацию ячейке, а view под неё ячейка создаёт сама
 в своём `contentView`; раскладку, отступы и поддержку Dynamic Type
-UIKit делает сам (глава 0, раздел 0.9).
+UIKit делает сам (глава 0, раздел 0.5).
 
 ```swift
     override func tableView(_ tableView: UITableView,

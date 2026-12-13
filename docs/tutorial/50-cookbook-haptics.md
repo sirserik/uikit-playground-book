@@ -26,7 +26,7 @@
   генераторы тоже молчат.
 - **Во время записи звука** (приложение пишет с микрофона) система
   по умолчанию глушит отдачу, чтобы вибрация не попала в запись.
-  Разрешить можно через `AVAudioSession.setAllowHapticsAndSystemSoundsDuringRecording(true)`.
+  Разрешить можно через `try AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)` (iOS 13+).
 
 Отсюда главное правило: **отдача — всегда дополнение**. Любое
 событие, которое сопровождается вибрацией, должно быть понятно и без

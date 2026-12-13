@@ -854,7 +854,7 @@ final class GalleryViewController: UIViewController {
 написать `photo.transitioningDelegate = FadeTransitioningDelegate()`,
 объект делегата никто не удержит, он исчезнет сразу после
 присваивания, и UIKit покажет стандартную анимацию. Компилятор Swift
-6.3 это замечает и выдаёт предупреждение «weak reference will always
+это замечает и выдаёт предупреждение «weak reference will always
 be nil because the referenced object is deallocated here» — но только
 предупреждение, код собирается и запускается. Поэтому делегат лежит в
 свойстве показывающего экрана.
@@ -897,7 +897,7 @@ false`. Поэтому нижний экран остаётся в иерарх�
 никакого делегата нет (при `.custom` — просто появление без твоей
 анимации). `transitioningDelegate` — слабая ссылка, созданный объект
 тут же освобождается, и к моменту показа свойство уже `nil`.
-Компилятор это видит: Swift 6.3 выдаёт на такую строку предупреждение
+Компилятор это видит: Swift 6 выдаёт на такую строку предупреждение
 «weak reference will always be nil because the referenced object is
 deallocated here» (проверено сборкой с `-swift-version 6`). Но это
 предупреждение, а не ошибка — присвоить новый объект слабому свойству

@@ -236,7 +236,7 @@ final class RemoteConfigLoadingViewController: UIViewController {
 отсюда свойство `brandColor` и `init(brandColor:)`.
 
 `UIActivityIndicatorView` — обычная view, не контрол: нажимать на неё
-нечего, и `addTarget` у неё нет (глава 0, раздел 0.3). У неё
+нечего, и `addTarget` у неё нет (глава 0, раздел 0.4). У неё
 `hidesWhenStopped` по умолчанию `true` (проверено на симуляторе):
 после `stopAnimating()` она сама скроется, прятать её вручную не
 нужно. Нам это не понадобится — экран загрузки целиком заменяется
@@ -847,7 +847,9 @@ final class MaintenanceViewController: UIViewController {
   одной ширины. Без него при отсчёте «44 мин 59 с» → «44 мин 58 с»
   текст подёргивался бы: у обычного шрифта «1» уже, чем «8».
 - `ForceUpdateViewController` целиком приведён в 9.5, а
-  `makeUpdateConfig()` — сразу после него; в файле они идут подряд.
+  `makeUpdateConfig()` — сразу после него. Это метод класса: в файле он
+  стоит внутри `ForceUpdateViewController`, рядом с `updateTapped()`,
+  а не после закрывающей скобки.
 
 ## Ответы к упражнениям
 

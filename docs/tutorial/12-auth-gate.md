@@ -152,9 +152,9 @@ weak var delegate: LoginViewControllerDelegate?
   ссылка на класс). Заставить написать `weak` компилятор не может —
   это остаётся на тебе, но место одно, и его легко проверить. Так же
   устроены делегаты самого UIKit: у `UITextField.delegate` в
-  заголовке стоит `weak`, и в главе 0 (раздел 0.9) показано, что
-  `tableView.dataSource` обнуляется, как только его владелец
-  освобождён.
+  заголовке стоит `weak`, а в главе 0 (разделы 0.5 и 0.9) сказано, что
+  `dataSource` и `delegate` у таблицы — слабые ссылки, которыми должен
+  владеть кто-то ещё.
 - **Стиль UIKit.** Apple использует делегатов повсюду:
   `UITableViewDelegate`, `UITextFieldDelegate`, `UIPageViewControllerDelegate`.
   Книга показывает обычный UIKit-код.

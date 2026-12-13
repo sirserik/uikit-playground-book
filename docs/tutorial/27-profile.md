@@ -283,7 +283,7 @@ extension ProfileViewController {
 переменной `toggle`. Если захватить `toggle` в замыкании, получится
 кольцо: переключатель держит action, action держит замыкание,
 замыкание держит переключатель. Каждый переключатель при прокрутке
-оставался бы в памяти. В списке захвата только `key` — строка, и
+оставался бы в памяти. Замыкание захватывает только `key` — строку, и
 `self` не нужен вовсе.
 
 `as? UISwitch` с `guard` вместо `as! UISwitch` — если однажды
@@ -804,11 +804,11 @@ extension ProfileViewController: PHPickerViewControllerDelegate {
         guard let provider = results.first?.itemProvider,
               provider.canLoadObject(ofClass: UIImage.self) else { return }
 
-        provider.loadObject(ofClass: UIImage.self) { object, _ in
+        provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
             // Сюда приходим на фоновой очереди.
             guard let image = object as? UIImage,
                   let small = image.preparingThumbnail(of: CGSize(width: 300, height: 300)) else { return }
-            Task { @MainActor [weak self] in
+            Task { @MainActor in
                 AvatarStore.save(small)
                 self?.rebuildSections()
             }
@@ -979,9 +979,10 @@ extension ProfileViewController {
 `accessibilityTraits`. `contentConfiguration` сбрасывать не нужно —
 каждый метод `configure…` присваивает его заново.
 
-**Свойства без `private`.** Методы из 19.1–19.11 — расширения в других
-файлах, а `private` в Swift виден только внутри одного файла. Поэтому
-`tableView` и `sections` открыты на уровне модуля.
+**Свойства без `private`.** Методы из 19.1–19.11 оформлены
+расширениями, и их удобно разносить по отдельным файлам, а `private` в
+Swift виден только внутри одного файла. Поэтому `tableView` и `sections`
+открыты на уровне модуля.
 
 **Тема в `viewDidAppear`.** `view.window` появляется, когда `view`
 вставлена в дерево окна. Мы проверили порядок на симуляторе: в
@@ -1046,7 +1047,7 @@ UIKit переводит маску и кадр в полный набор ог�
 
 ## 19.14 Что мы пропустили
 
-- **`UIDatePicker` в строке** — выбор времени или даты. С iOS 14
+- **`UIDatePicker` в строке** — выбор времени или даты. С iOS 13.4
   стиль `.compact` помещается прямо в `accessoryView`.
 - **Нестандартные элементы** — выбор цвета (`UIColorWell`, iOS 14+),
   кольцевой прогресс — как ползунок, своей ячейкой.
@@ -1060,7 +1061,7 @@ UIKit переводит маску и кадр в полный набор ог�
 - **Биометрия** — строка «Входить по Face ID» с `LAContext`
   (фреймворк LocalAuthentication, глава 11).
 
-> **Упражнение 19.3.** Открой Profile (фиолетовая ячейка). Сначала
+> **Упражнение 19.3.** Открой Profile (ячейка цвета индиго). Сначала
 > появится вход (auth gate из главы 8), войди с `test@uikit.kz`.
 > Проверь: (1) переключи «Push-уведомления», закрой и открой профиль —
 > положение сохранилось; (2) зажми «+» у «Карточек на экране» — число

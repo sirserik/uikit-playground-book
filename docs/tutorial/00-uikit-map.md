@@ -32,7 +32,7 @@ NSObject                  ← любой объект: его можно сра�
 
 ## 0.1 Карта
 
-Строка `A → B` читается «A наследует B».
+Стрелка `A → B` ведёт от родителя к наследнику: «B наследует A».
 
 ```
 NSObject
@@ -43,7 +43,7 @@ NSObject
 │   │   ├── UINavigationController, UITabBarController
 │   │   ├── UIPageViewController, UISplitViewController
 │   │   ├── UIAlertController, UIActivityViewController
-│   │   ├── UIImagePickerController → UINavigationController
+│   │   ├── UINavigationController → UIImagePickerController
 │   │   └── UITableViewController, UICollectionViewController
 │   └── UIView                   прямоугольник на экране
 │       ├── UIWindow             окно — тоже view
@@ -127,10 +127,11 @@ NSObject
 Два факта, которые нужны в работе.
 
 **Цепочка ответчиков.** Событие, которое объект не обработал, идёт
-дальше: view → его экран → superview → … → окно → сцена → приложение →
+дальше: view → superview → … → корневой view экрана → его view
+controller → … → окно → сцена → приложение →
 `AppDelegate`. Поэтому в главе 3 окно ловит встряхивание, которое не
 обработал ни один экран: до окна оно доходит само. Распечатка цепочки
-от кнопки в нашем приложении — в главе 3.
+от таблицы лаунчера в нашем приложении — в главе 3.
 
 **Первый ответчик.** Для событий без координат — клавиатуры,
 встряхивания — цепочка начинается с **первого ответчика**: обычно это
@@ -451,7 +452,7 @@ UIScrollView
   поэтому `scrollViewDidScroll(_:)` можно написать прямо в делегате
   таблицы (глава 21);
 - `UITextView` прокручивается, а при `isScrollEnabled = false` растёт по
-  тексту (глава 13).
+  тексту (глава 18).
 
 **Ячейки** — обычные view, не контролы: `UITableViewCell → UIView`,
 `UICollectionViewCell → UICollectionReusableView → UIView`. Тап по строке
@@ -569,7 +570,8 @@ UIWindow             → UIView → UIResponder      окно: корневой 
 интерфейса приложения». Представь iPad, на котором «Заметки» открыты в
 двух окнах рядом: это одно приложение (`UIApplication`), но **две
 сцены**, у каждой свои окна и свой первый экран. На iPhone сцена одна,
-но устройство то же: с iOS 13 UIKit всегда создаёт сцену, даже если она
+но устройство то же: с iOS 13 приложение, у которого в `Info.plist` есть
+Application Scene Manifest, всегда получает сцену, даже если она
 единственная. `UIScene` — базовый класс; на деле UIKit всегда создаёт
 её наследника **`UIWindowScene`** — сцену, которая умеет держать окна.
 Документация так и пишет: «обычно UIKit создаёт `UIWindowScene`, а не

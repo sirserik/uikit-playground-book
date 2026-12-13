@@ -143,7 +143,7 @@ final class StretchyHeaderViewController: UIViewController {
 **Стиль `.insetGrouped`** — разделы в виде скруглённых карточек с отступами
 по бокам, как в «Настройках». Важнее другое: у сгруппированных стилей
 заголовки разделов **не прилипают** к верху при прокрутке. Почему это нам
-важно — в 21.7.
+важно — в 21.8.
 
 **`contentInsetAdjustmentBehavior = .never`** — по умолчанию scroll view сам
 добавляет к своим отступам **safe area** (полосу под статус-баром и
@@ -767,7 +767,7 @@ Stretchy header — продвинутый паттерн. Хорошо смот
 
 ## 21.13 Что мы пропустили
 
-- **Имя в навигационной панели.** Когда шапка полностью скрыта, в панели
+- **Имя в навигационной панели.** Когда от шапки осталось меньше 100 точек, в панели
   появляется «Alma Echo». Делается в том же `scrollViewDidScroll`:
   `navigationItem.title = offset < -initialHeaderHeight + 100 ? "Alma Echo" : nil`.
   Отдельное наблюдение за `contentOffset` не нужно — делегат и так вызывается
@@ -896,7 +896,7 @@ final class SectionHeaderView: UICollectionReusableView {
 - Содержимое шапки привязано к **низу** — растягивается пустой верх.
 - **Параллакс** — `CGAffineTransform` со сдвигом `-offset × 0,2`: текст
   движется со скоростью 0,8; больший коэффициент — сильнее эффект.
-- `.plain`-таблица прилипает заголовки под `contentInset.top` — при
+- У `.plain`-таблицы заголовки прилипают под `contentInset.top` — при
   stretchy-шапке они зависают посреди экрана; `.insetGrouped` не прилипает.
 - **Compositional layout**: item → group → section, размеры в долях
   контейнера; `contentInsets` item'а уменьшают его внутри места, на

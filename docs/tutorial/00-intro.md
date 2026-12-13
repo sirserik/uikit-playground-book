@@ -89,6 +89,7 @@ UIKitPlayground/
 │   ├── SceneDelegate.swift             ← создаёт окно и лаунчер (глава 5)
 │   ├── PlaygroundWindow.swift          ← окно, которое ловит встряхивание (глава 3)
 │   ├── AppManifest.swift               ← описание одного mini-app (глава 2)
+│   ├── AppManifest+Placeholder.swift   ← заготовка «СКОРО» (глава 2)
 │   ├── AppRegistry.swift               ← список всех mini-app (глава 2)
 │   ├── PlaceholderViewController.swift ← заглушка «ещё не готово» (глава 2)
 │   ├── AnimatedSplashViewController.swift ← наш splash (глава 1)

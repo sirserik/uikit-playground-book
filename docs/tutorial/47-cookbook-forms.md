@@ -615,7 +615,7 @@ final class WizardViewController: UIViewController {
 другому; семейство контейнеров — глава 0, раздел 0.6. Он встроен в
 мастер как **дочерний контроллер** (child view controller):
 `addChild`, добавить его view, прибить ограничениями,
-`didMove(toParent:)`. Эти три шага обязательны — без `addChild`
+`didMove(toParent:)`. Эти шаги обязательны — без `addChild`
 дочерний экран не получает событий жизненного цикла (`viewWillAppear`
 и другие), потому что UIKit пересылает их только по цепочке
 `parent → children`.

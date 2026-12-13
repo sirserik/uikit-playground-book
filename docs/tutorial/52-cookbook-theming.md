@@ -23,8 +23,8 @@
 (замер). Поэтому цвета и раскладку, зависящие от трейтов, обновляют не
 в `init`/`viewDidLoad`, а там, где UIKit сам сообщает об изменениях:
 `registerForTraitChanges` (iOS 17) или `traitCollectionDidChange` (до
-iOS 17), `layoutSubviews`, в контроллере — `viewIsAppearing`
-(раздел 35.6).
+iOS 17) — оба в разделе 35.6, — `layoutSubviews`, в контроллере —
+`viewIsAppearing`.
 
 Аналогия: trait collection — это «погода» в комнате, где висит view.
 Цвет, подобранный под погоду, как хамелеон: сам меняется, когда

@@ -94,7 +94,9 @@ cell.accessoryType = .disclosureIndicator
 `UITableViewCell.h` они помечены «this property will be deprecated in a
 future release». Смешивать старое и новое нельзя по той же причине:
 конфигурация подменяет содержимое ячейки и затрёт то, что ты написал
-в `textLabel`.
+в `textLabel`, а при уже заданной конфигурации `textLabel` и вовсе
+возвращает `nil` (так в заголовке `UITableViewCell.h`; на iOS 26.5
+проверено).
 
 Есть и готовые варианты конфигурации для типовых ячеек:
 `UIListContentConfiguration.valueCell()` — текст слева, значение
@@ -105,8 +107,10 @@ future release». Смешивать старое и новое нельзя п�
 
 - **Изменили `content`, но не присвоили** его обратно в
   `cell.contentConfiguration`.
-- **`cell.textLabel?.text = ...` вместе с конфигурацией** — одно
-  перетирает другое.
+- **`cell.textLabel?.text = ...` вместе с конфигурацией** — после
+  присваивания `contentConfiguration` свойство `textLabel` равно `nil`,
+  и запись в него молча пропадает; конфигурация, заданная после,
+  затирает текст в `textLabel`.
 - **Жёсткий размер шрифта** (`systemFont(ofSize: 16)`) — ячейка не
   реагирует на Dynamic Type.
 
