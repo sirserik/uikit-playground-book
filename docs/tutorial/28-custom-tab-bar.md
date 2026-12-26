@@ -40,11 +40,12 @@
 экраном: создаёт его view, реагирует на тапы, узнаёт о появлении и исчезновении
 экрана (методы жизненного цикла `viewDidLoad`, `viewWillAppear`,
 `viewDidAppear` и т.д., подробно — в главе 5). Сам он не view:
-`UIViewController → UIResponder → NSObject`, на экране рисуется только его
+`UIViewController : UIResponder : NSObject`, на экране рисуется только его
 `view` (глава 0, раздел 0.6).
 
-**Container view controller** — VC, который показывает внутри себя другие VC.
-Он **владеет** ими как «детьми» (child view controllers), решает, какой из них
+**Container view controller** — VC, который вставляет в свой `view` view
+других VC, а сами эти VC записывает к себе в массив `children`. На экране
+по-прежнему только view. Он **владеет** ими как «детьми» (child view controllers), решает, какой из них
 сейчас на экране, и рисует вокруг своё «обрамление»: таб-бар, панель, шторку.
 
 Бытовая картинка: контейнер — это рамка для фотографий со сменными вкладышами.
@@ -88,8 +89,8 @@ However, it will not call didMoveToParentViewController:». Запоминать
 extension UIViewController {
     /// Встраивает `child` как дочерний экран и растягивает его view
     /// на весь `container` (по умолчанию — на собственный view).
-    func embed(_ child: UIViewController, in container: UIView? = nil) {
-        let host: UIView = container ?? view
+    func embed(_ child: UIViewController, in hostView: UIView? = nil) {
+        let host: UIView = hostView ?? view
         addChild(child)                                   // 1. регистрируем ребёнка
         child.view.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(child.view)                       // 2. кладём его view
@@ -114,7 +115,7 @@ extension UIViewController {
 
 Разберём неочевидные строки.
 
-`let host: UIView = container ?? view` — если контейнер не передали, кладём
+`let host: UIView = hostView ?? view` — если контейнер не передали, кладём
 ребёнка прямо в свой `view`. У `UIViewController` свойство `view` объявлено
 как `UIView!` (неявно развёрнутый опционал): при первом обращении UIKit сам
 создаёт view, поэтому оно не `nil`. Явный тип `UIView` слева нужен, чтобы
@@ -289,7 +290,7 @@ final class FloatingTabBarContainer: UIViewController {
 }
 ```
 
-`contentContainer` — отдельный view «под содержимое». Зачем, если можно класть
+`contentContainer` — обычный `UIView`, не контроллер: место «под содержимое». Зачем, если можно класть
 детей прямо в `view`? Из-за **z-порядка** (какой view рисуется поверх
 какого): subview, добавленный позже, лежит выше. Панель мы добавим один раз,
 а детей будем менять много раз. Если класть их в `view`, каждый новый ребёнок
@@ -390,7 +391,7 @@ for (index, tab) in tabs.enumerated() {
 
 `UIAction { [weak self] _ in ... }` — обработчик тапа в виде замыкания
 (`addAction(_:for:)`, iOS 14+). Он есть у кнопки, потому что
-`UIButton → UIControl`: target-action и события вроде `.touchUpInside` —
+`UIButton : UIControl`: target-action и события вроде `.touchUpInside` —
 имущество `UIControl`, у простого `UIView` или `UILabel` их нет (глава 0,
 раздел 0.4). `[weak self]` обязателен: кнопка живёт внутри `self`, а замыкание
 живёт внутри кнопки. Сильная ссылка на `self` замкнула бы круг
@@ -982,7 +983,7 @@ private func setupGestures() {
 
 Все три pan-жеста ведут в один обработчик — логика «тащим шторку» одинаковая.
 
-Распознаватель жестов — не view (`UIGestureRecognizer → NSObject`, глава 0,
+Распознаватель жестов — не view (`UIGestureRecognizer : NSObject`, глава 0,
 раздел 0.8); он вешается на **одну** view (`gesture.view`) и получает те
 касания, которые hit-testing отдал этой view или любой её subview. У
 `edgePan` такая view — весь `view` контейнера, поэтому он срабатывает и когда
@@ -1154,13 +1155,14 @@ extension CustomTabBarViewController {
 `guard let`.
 
 Контейнер сам становится ребёнком! Получается **контейнер контейнеров**:
-`CustomTabBarViewController` → `FloatingTabBarContainer` →
-`TabContentViewController`. Ритуал «add / will move → remove» работает на
+`CustomTabBarViewController` держит в `children` `FloatingTabBarContainer`, а
+тот — `TabContentViewController`. Это не наследование: все три —
+наследники `UIViewController`. Ритуал «add / will move → remove» работает на
 любой глубине: `embed` и `unembed` из 20.1 не знают и не хотят знать, что у
 ребёнка есть свои дети.
 
 `segmented.addTarget(self, action: #selector(styleChanged), for: .valueChanged)`
-— классический target-action: `UISegmentedControl → UIControl`, событие
+— классический target-action: `UISegmentedControl : UIControl`, событие
 `.valueChanged` приходит при смене выбранного сегмента (глава 0, раздел 0.4).
 
 `navigationItem.titleView = segmented` — сегмент в центре навигационной

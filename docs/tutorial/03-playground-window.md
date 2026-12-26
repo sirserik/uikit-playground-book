@@ -26,7 +26,7 @@ Command + Z) или через меню **Device → Shake**.
 Аналогия: окно — рама картины, `rootViewController` — сама картина.
 Картину можно заменить, рама остаётся.
 
-При этом окно — само view: `UIWindow → UIView → UIResponder →
+При этом окно — само view: `UIWindow : UIView : UIResponder :
 NSObject`. У него есть всё, что есть у view (слой, `addSubview`,
 `backgroundColor`), только нет superview — оно и есть корень дерева
 (подробно — глава 0, раздел 0.7).
@@ -369,7 +369,7 @@ UIView → PlaceholderViewController → UIViewControllerWrapperView
 ## Что мы выучили
 
 - `UIWindow` — самый верхний контейнер интерфейса, «рама» для
-  `rootViewController`; сам при этом — view (`UIWindow → UIView`).
+  `rootViewController`; сам при этом — view (`UIWindow : UIView`).
   Принадлежит сцене, а порядок окон задаёт `UIWindow.Level`. Обычно
   его не трогают, но для глобальных жестов это самое надёжное место.
 - **Responder chain** — цепочка передачи событий через `next`: view →

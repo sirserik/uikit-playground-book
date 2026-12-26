@@ -87,7 +87,7 @@ Swift не разрешил бы сохранить замыкание.
 
 Координатор работает только с UIKit, поэтому должен жить на главном
 потоке. Писать `@MainActor` над классом в нашем проекте не нужно: с
-Default Actor Isolation = MainActor (введение, раздел 0.1) это
+Default Actor Isolation = MainActor (введение, раздел В.1) это
 получается автоматически. В проекте без этой настройки пометку
 пришлось бы добавить. Мы проверили такой вариант компилятором Swift
 6.3 в режиме Swift 6: вызов `manifest.makeMain()` — нашего
@@ -432,7 +432,7 @@ final class AppListViewController: UITableViewController {
 **`UITableViewController`** — готовый view controller, у которого
 корневой view — **таблица** (`UITableView`): вертикальный
 прокручиваемый список строк. Таблица — наследник `UIScrollView`
-(`UITableView → UIScrollView → UIView`), отсюда её прокрутка,
+(`UITableView : UIScrollView : UIView`), отсюда её прокрутка,
 `contentOffset` и инерция (глава 0, раздел 0.5). Стиль `.insetGrouped`
 — строки собраны в скруглённую «карточку» с отступами по бокам на
 сером фоне, как в приложении «Настройки». Этот серый фон мы и
@@ -522,7 +522,7 @@ mini-app.
 (протокол `UIContentConfiguration`), а не view: заполняем поля и
 присваиваем конфигурацию ячейке, а view под неё ячейка создаёт сама
 в своём `contentView`; раскладку, отступы и поддержку Dynamic Type
-UIKit делает сам (глава 0, раздел 0.5).
+UIKit делает сам (что такое `contentView` — глава 0, раздел 0.5).
 
 ```swift
     override func tableView(_ tableView: UITableView,
@@ -765,7 +765,7 @@ splash'е. Встряхивание тоже не поможет: замыкан
 - `setRoot` меняет `window.rootViewController` целиком, с
   перекрёстным растворением за 0.35 секунды. Открытый модальный экран
   перед выходом закрываем через `dismiss`.
-- Лаунчер (`AppListViewController`) — таблица (`UITableView →
+- Лаунчер (`AppListViewController`) — таблица (`UITableView :
   UIScrollView`): data source отвечает «что показать», delegate — «что
   делать по тапу»; оба свойства у таблицы weak. Ячейки
   переиспользуются (`prepareForReuse` сбрасывает только служебное

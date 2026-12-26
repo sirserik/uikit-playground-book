@@ -54,7 +54,8 @@ struct Region: Hashable, Sendable {
         let base: UInt32 = 0x1F1E6 - 0x41
         var result = ""
         for scalar in code.uppercased().unicodeScalars {
-            guard let flagScalar = Unicode.Scalar(base + scalar.value) else { return "" }
+            guard ("A"..."Z").contains(scalar),
+                  let flagScalar = Unicode.Scalar(base + scalar.value) else { return "" }
             result.unicodeScalars.append(flagScalar)
         }
         return result
@@ -94,9 +95,10 @@ Unicode есть 26 «региональных букв» — от «регио�
 `base` в коде — это заранее вычтенное `0x1F1E6 − 0x41`, поэтому
 `base + scalar.value` сразу даёт региональную букву. «KZ» →
 «региональная K» + «региональная Z» → флаг Казахстана. Никаких
-картинок в проекте и никаких эмодзи в исходнике. `Unicode.Scalar(...)`
-возвращает опционал: если бы в коде оказался не латинский символ,
-получился бы недопустимый код, и мы вернули бы пустую строку.
+картинок в проекте и никаких эмодзи в исходнике. Проверка
+`("A"..."Z").contains(scalar)` нужна от опечаток: кириллическая «К» или
+цифра после сложения превратились бы в посторонний значок, а так вернётся
+пустая строка.
 
 ### Хранение выбора
 
@@ -157,9 +159,11 @@ private func guessDefaultRegion() {
 читается через `region?.identifier`, а в iOS 15 — через старое
 свойство `regionCode`, которое с iOS 16 помечено устаревшим.
 `if #available(iOS 16, *)` выбирает нужный путь во время выполнения:
-на iOS 16+ — новый, на iOS 15 — старый. Компилятор не ругается на
-устаревшее свойство, потому что оно вызывается только в ветке для
-старых систем.
+на iOS 16+ — новый, на iOS 15 — старый. Компилятор на `regionCode` не
+ругается: свойство устарело только с iOS 16, а проект поддерживает и
+iOS 15, где замены ещё нет. Поднимешь минимальную версию до 16 — появится
+предупреждение, и тогда ветку `else` вместе с `if #available` можно
+удалить.
 
 Если кода нет в нашем списке (телефон настроен на Польшу, а Польши
 нет), `selected` остаётся `nil`: человек выбирает сам, а кнопка
@@ -223,7 +227,7 @@ forCellReuseIdentifier: "cell")` (см. 10.12). Раз класс
 возвращает ячейку: из запаса — тогда перед выдачей таблица зовёт у неё
 `prepareForReuse()` — или новую, созданную через
 `init(style:reuseIdentifier:)`. Сама ячейка — обычная view
-(`UITableViewCell → UIView`), а не контрол: нажатие на строку
+(`UITableViewCell : UIView`), а не контрол: нажатие на строку
 обрабатывает таблица, а не ячейка. Подробно про таблицу, ячейки и
 reuse — глава 0, раздел 0.5.
 
@@ -359,8 +363,9 @@ datePicker.addTarget(self, action: #selector(dateChanged), for: .valueChanged)
   система подбирает сама по платформе и режиму, и для режима `.date`
   на iOS это компактный вариант — строка с датой, по тапу на которую
   открывается календарь (в симуляторе `datePickerStyle` свежего
-  пикера читается как `.compact`). Для даты рождения это неудобно: до 1990 года
-  пришлось бы листать календарь месяц за месяцем. Барабан года
+  пикера читается как `.compact`). Для даты рождения
+  это неудобно: чтобы уйти на 30 лет назад, надо догадаться нажать на
+  заголовок «месяц и год». Проще показать барабаны сразу: год
   прокручивается за пару взмахов.
 - `maximumDate = Date()` — нельзя выбрать **будущее**: родиться в 2030
   году не получится.
@@ -378,7 +383,7 @@ datePicker.addTarget(self, action: #selector(dateChanged), for: .valueChanged)
   американского регулятора FTC к закону о детской приватности COPPA.
 
 `addTarget(_:action:for: .valueChanged)` работает, потому что
-`UIDatePicker` — наследник `UIControl` (`UIDatePicker → UIControl →
+`UIDatePicker` — наследник `UIControl` (`UIDatePicker : UIControl :
 UIView`): у него есть target-action и событие `.valueChanged`, как у
 `UISwitch` или `UISlider`. У `UILabel` или `UIPickerView` такого
 механизма нет — они не контролы (глава 0, раздел 0.4).
@@ -472,7 +477,7 @@ Xcode: у строки выбираешь **Vary by Plural** и заполняе
 
 ```swift
 @objc private func confirmTapped() {
-    let date = datePicker.date
+    let date = Calendar.current.startOfDay(for: datePicker.date)
     AgeStorage.shared.setBirthDate(date, for: manifestId)
     if AgeStorage.shared.ageYears(for: date) < minAge {
         showBlocker()
@@ -526,6 +531,9 @@ private func showBlocker() {
 
 Что здесь происходит:
 
+- View controller здесь один, и корневая `view` одна. «Блокер» — не
+  отдельный экран: это второй стек на том же месте, и `isHidden` решает,
+  какой из двух виден.
 - Экран с самого начала содержит **два** стека: `formStack` (заголовок,
   барабаны, подпись, кнопка) и пустой скрытый `blockerStack`.
   `showBlocker` наполняет второй, прячет первый и показывает второй.
@@ -598,9 +606,12 @@ final class AgeStorage {
 пропустить человека за день до шестнадцатилетия. Календарь считает по
 настоящим датам и таких ошибок не делает.
 
-Про **часовой пояс**: дата из `UIDatePicker` в режиме `.date` — это
-полночь выбранного дня по часовому поясу устройства, а
-`Calendar.current` считает в том же поясе. Пока пояс не меняется, всё
+Про **время суток и часовой пояс**. `UIDatePicker` в режиме `.date` время
+не обнуляет: в `date` остаются часы и минуты той даты, которую мы ему
+присвоили. Поэтому перед сохранением стоит
+`Calendar.current.startOfDay(for:)` — получается полночь выбранного дня
+по часовому поясу устройства, и возраст `Calendar.current` считает в том
+же поясе. Пока пояс не меняется, всё
 сходится. Если человек переехал из Алматы (UTC+5) в Лондон (UTC+0 или
 +1 летом), сохранённая «полночь по Алматы» окажется вечером
 предыдущего дня по Лондону — и в день рождения возраст может
@@ -664,8 +675,9 @@ Music и, не трогая барабаны, нажми «Подтвердит�
 
 - **Выбор языка.** Отдельный гейт мы не делаем: язык интерфейса
   лучше оставить системным настройкам. С iOS 13 у каждого приложения
-  есть свой пункт выбора языка в «Настройки → [Приложение] → Язык»,
-  если приложение переведено больше чем на один язык. Список языков
+  есть свой пункт «Язык» в «Настройки → [Приложение]». Он появляется,
+  если приложение переведено больше чем на один язык и у человека в
+  системе добавлено больше одного языка. Список языков
   человека в порядке предпочтения — `Locale.preferredLanguages`.
 - **Код страны для телефона** (`+7`, `+1`, `+44`) — отдельная задача
   формы регистрации, обычно свой список с поиском.
@@ -805,6 +817,8 @@ final class AgeGateViewController: UIViewController {
 
         let titleLabel = UILabel()
         titleLabel.text = "Укажи дату рождения"
+        titleLabel.numberOfLines = 0
+        titleLabel.textAlignment = .center
         titleLabel.font = .preferredFont(forTextStyle: .title2)
         titleLabel.adjustsFontForContentSizeCategory = true
 
@@ -863,7 +877,7 @@ final class AgeGateViewController: UIViewController {
     }
 
     @objc private func confirmTapped() {
-        let date = datePicker.date
+        let date = Calendar.current.startOfDay(for: datePicker.date)
         AgeStorage.shared.setBirthDate(date, for: manifestId)
         if AgeStorage.shared.ageYears(for: date) < minAge {
             showBlocker()

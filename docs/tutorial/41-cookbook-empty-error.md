@@ -428,8 +428,7 @@ final class OfflineBannerView: UIView {
 естественного размера (`intrinsicContentSize`; у `UIImageView` это размер
 картинки). По умолчанию hugging у view равен 250, и у иконки, и у подписи
 (замер), так что стек не знал бы, кого растягивать. Приоритет 1000 у иконки
-означает: «растягивать нельзя, лишнее место отдайте тексту» (глава 0,
-раздел 0.3).
+означает: «растягивать нельзя, лишнее место отдайте тексту» (урок 5, раздел У5.6).
 
 Стек по центру, но не ближе 16 точек к краю (`greaterThanOrEqualTo`):
 короткий текст по центру, длинный переносится.
@@ -606,6 +605,7 @@ final class ListScreen: UIViewController {
     private let spinner = UIActivityIndicatorView(style: .large)
     private var errorView: UIView?
     private var rows: [String] = []
+    var onReload: (() -> Void)?      // заново запустить загрузку
 
     func render(_ state: ScreenState<[String]>) {
         errorView?.removeFromSuperview()
@@ -626,14 +626,29 @@ final class ListScreen: UIViewController {
                                 body: "Добавь первую задачу — нажми «плюс» внизу.")
             emptyView.isHidden = false
         case .failed(let message):
-            let error = makeErrorState { [weak self] in self?.render(.loading) }
+            let error = makeErrorState { [weak self] in
+                self?.render(.loading)
+                self?.onReload?()
+            }
+            error.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(error)
+            let margins = view.layoutMarginsGuide
+            NSLayoutConstraint.activate([
+                error.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                error.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
+                error.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
+            ])
             errorView = error
             _ = message   // покажи message в заголовке ошибки
         }
     }
 }
 ```
+
+Кнопка «Повторить» делает **две** вещи: показывает загрузку и заново
+запускает её через `onReload`. Без второй строки индикатор крутился бы
+вечно. И не забудь правила для `error`: `makeErrorState` возвращает стек,
+который не знает своего места, и без них он не виден.
 
 Сначала всё прячем, потом показываем ровно то, что нужно состоянию. Поэтому
 два состояния одновременно на экране не окажутся.

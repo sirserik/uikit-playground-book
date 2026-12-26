@@ -671,7 +671,9 @@ final class WeatherStore {
 
 ## 15.6 Экран списка — параллельные запросы
 
-`WeatherListViewController` — таблица городов:
+`WeatherListViewController` — экран со списком городов. Он не таблица:
+`UITableView` он создаёт сам, в свойстве `tableView`, и кладёт в свой
+`view`.
 
 <!-- file: Weather/WeatherListViewController.swift -->
 ```swift
@@ -894,6 +896,8 @@ extension WeatherListViewController: UITableViewDataSource {
     }
 }
 
+// UITableViewDataSource и UITableViewDelegate — протоколы, а не родители:
+// контроллер обещает выполнить их методы. Родитель у него один.
 extension WeatherListViewController: UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
@@ -964,9 +968,10 @@ final class WeatherSkeletonCell: UITableViewCell {
 
 Ширины заданы долями: `multiplier: 0.4` — 40% ширины полей ячейки.
 На iPhone шириной 402 точки поля ячейки `.insetGrouped` — около
-330 точек, значит, «название» будет ~132 точки. Заготовка повторяет
-**форму** настоящей строки, поэтому, когда данные придут, строка не
-«прыгнет».
+330 точек, значит, «название» будет ~132 точки. Заготовка примерно
+повторяет **форму** настоящей строки. Высота совпадает не точно: у
+заготовки 83 точки, у строки с данными — 73 или 93, если описание
+перенеслось. Небольшой сдвиг сглаживает анимация `.fade`.
 
 `accessibilityLabel = "Загрузка"` — VoiceOver не станет перечислять
 три безымянных прямоугольника, а скажет одно понятное слово.
@@ -1166,7 +1171,7 @@ final class SkeletonView: UIView {
 - Сам view — серая подложка (`systemGray5`).
 - Сверху — `CAGradientLayer`, слой-градиент из трёх цветов:
   серый → светлее → серый. Светлая середина и есть блик.
-  `CAGradientLayer → CALayer → NSObject` — это слой, а не view: он не
+  `CAGradientLayer : CALayer : NSObject` — это слой, а не view: он не
   участвует в Auto Layout и не получает касаний, поэтому его рамку мы
   задаём руками, `gradient.frame = bounds`, и делаем это в
   `layoutSubviews` — там `bounds` view уже окончательные (глава 0,
@@ -1182,8 +1187,8 @@ final class SkeletonView: UIView {
   бесконечно (`repeatCount = .infinity`).
 
 Анимация идёт через Core Animation — она работает со слоями
-(`CALayer`), а не с view. `CABasicAnimation → CAPropertyAnimation →
-CAAnimation → NSObject` — описание анимации одного свойства слоя.
+(`CALayer`), а не с view. `CABasicAnimation : CAPropertyAnimation :
+CAAnimation : NSObject` — описание анимации одного свойства слоя.
 Такую анимацию отрисовывает системный процесс рендеринга, и нашему
 коду не нужно ничего делать на каждом кадре. Она меняет только то,
 что видно на экране (presentation layer), а модельное значение
@@ -1267,7 +1272,7 @@ refreshControl.addTarget(self, action: #selector(pulledToRefresh), for: .valueCh
 таблицы) с iOS 10: присвоил — и при оттягивании списка вниз появится
 крутящийся индикатор. Когда список оттянут достаточно далеко, контрол
 посылает событие `.valueChanged`. Это обычный контрол:
-`UIRefreshControl → UIControl → UIView`, поэтому у него target-action,
+`UIRefreshControl : UIControl : UIView`, поэтому у него target-action,
 и `addTarget` можно заменить на `addAction(UIAction { … }, for:
 .valueChanged)`; в заголовке `UIRefreshControl.h` так и написано —
 «when a user has pulled-to-refresh, the UIRefreshControl fires its
@@ -1432,8 +1437,9 @@ final class OfflineBannerView: UIView {
 
 ## 15.11 Детальный экран — блоки и параметры
 
-`WeatherDetailViewController` — прокручиваемый экран с пятью блоками
-друг под другом:
+`WeatherDetailViewController` — экран. Прокручивается не он сам, а
+`UIScrollView`, который он создаёт и кладёт в свой `view`. Внутри —
+вертикальный стек из пяти блоков, и это обычные view:
 
 1. **Заголовок** — большая иконка, температура, описание.
 2. **Полоса по часам** — горизонтальная прокрутка на 24 часа.
@@ -1628,7 +1634,7 @@ extension WeatherDetailViewController {
         let cards = [
             makeCard(symbol: "wind", title: "Ветер", value: wind),
             makeCard(symbol: "humidity", title: "Влажность", value: humidity),
-            makeCard(symbol: "thermometer.medium", title: "Ощущается", value: feels),
+            makeCard(symbol: "thermometer", title: "Ощущается", value: feels),
         ]
         let row = UIStackView(arrangedSubviews: cards)
         row.distribution = .fillEqually
@@ -1886,6 +1892,7 @@ final class DailyForecastView: UIView {
         NSLayoutConstraint.activate([
             icon.widthAnchor.constraint(equalToConstant: 28),
             chanceLabel.widthAnchor.constraint(equalToConstant: 40),
+            rangeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
         ])
         row.isAccessibilityElement = true
         var spoken = "\(name): от \(TemperatureFormat.string(day.minTemperature)) до \(TemperatureFormat.string(day.maxTemperature)), \(day.condition.label)"
@@ -1910,8 +1917,9 @@ final class DailyForecastView: UIView {
 Вероятность осадков показываем, только если она 20% и больше: «0%» и
 «8%» — шум, на который глаз зря тратит внимание.
 
-`monospacedDigitSystemFont` для диапазона — цифры одной ширины, и
-колонка «12° … 23°» ровная во всех строках.
+`monospacedDigitSystemFont` для диапазона — цифры одной ширины.
+Но «−9°» всё равно короче, чем «−10°». Чтобы значки погоды стояли друг под
+другом, у диапазона есть ещё и ширина не меньше 120 точек.
 
 ## 15.13 Бытовая аналогия
 

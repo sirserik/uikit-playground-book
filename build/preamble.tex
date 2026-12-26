@@ -138,6 +138,11 @@
 \newunicodechar{·}{\ensuremath{\cdot}}
 \newunicodechar{…}{\ldots}
 
+% Места, где код внутри строки можно перенести (их ставит code-breaks.lua).
+\newunicodechar{​}{\penalty50\relax}
+\newunicodechar{‌}{\penalty300\relax}
+\setlength{\emergencystretch}{3em}
+
 % Чек-маркеры
 \newunicodechar{✓}{\ensuremath{\checkmark}}
 \newunicodechar{✗}{\ensuremath{\times}}

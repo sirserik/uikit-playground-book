@@ -54,6 +54,17 @@ Apps/Gallery/
 > работать и вне главного потока, мы явно пишем `nonisolated` — и
 > объясняем почему.
 
+**Чем запускать.** Проект — как в главе 12 («Перед началом»). Первый экран
+в `SceneDelegate`:
+
+```swift
+window.rootViewController = UINavigationController(
+    rootViewController: GalleryViewController())
+```
+
+Навигационный контроллер нужен ради панели с заголовком. Если собираешь
+общий playground, зарегистрируй экран в `AppRegistry` (глава 2).
+
 ## 16.1 picsum.photos — какие данные
 
 picsum.photos даёт два полезных адреса (endpoint'а — так называют
@@ -327,8 +338,8 @@ main actor, но явная пометка документирует намер
 `UICollectionView` — вид (view) для коллекции элементов с любой
 раскладкой: сетка, карусель, список. Сам он не решает, где стоит
 каждая ячейка; это делает отдельный объект — layout («раскладка»).
-Раскладка — не view: `UICollectionViewCompositionalLayout →
-UICollectionViewLayout → NSObject`. У неё нет ни `frame`, ни subviews,
+Раскладка — не view: `UICollectionViewCompositionalLayout :
+UICollectionViewLayout : NSObject`. У неё нет ни `frame`, ни subviews,
 она ничего не рисует — только отвечает коллекции на вопрос «где и
 какого размера элемент с таким индексом», а расставляет ячейки уже
 сама коллекция (подробно — глава 0, раздел 0.8).
@@ -391,12 +402,15 @@ extension GalleryViewController {
 ```
 
 Раскладку мы вынесли в расширение `GalleryViewController` — сам
-контроллер соберём в разделе 16.11.
+контроллер соберём в разделе 16.11. До этого Xcode будет писать «Cannot
+find type 'GalleryViewController' in scope»: расширение дописывает методы к
+классу, а класса ещё нет. Если хочешь запускать по ходу, начни с листинга
+16.11.
 
 1. **Замыкание с `environment`.** Раскладка создаётся не один раз, а
    каждый раз, когда меняется размер контейнера: поворот телефона,
    Split View на iPad. `environment.container.effectiveContentSize` —
-   текущий размер. Ширина больше 600 точек (iPad, или iPhone Pro Max
+   текущий размер. Ширина больше 600 точек (iPad или любой iPhone
    в альбомной ориентации) — 4 колонки, иначе 3. Правило вынесено в
    `columns(forWidth:)`, потому что оно понадобится ещё раз — при
    расчёте размера превью.
@@ -612,8 +626,8 @@ final class FooterLoaderView: UICollectionReusableView {
 ```
 
 `UICollectionReusableView` — базовый класс для всего, что коллекция
-переиспользует. Лестница такая: `UICollectionViewCell →
-UICollectionReusableView → UIView`. Базовый класс добавляет к обычному
+переиспользует. Лестница такая: `UICollectionViewCell :
+UICollectionReusableView : UIView`. Базовый класс добавляет к обычному
 view только то, что нужно для очереди переиспользования:
 `reuseIdentifier`, `prepareForReuse()` и приём атрибутов раскладки.
 Ячейка сверху добавляет своё: `contentView`, `backgroundView`,
@@ -757,7 +771,7 @@ final class GalleryCell: UICollectionViewCell {
 кладёт его поверх `backgroundView` и `selectedBackgroundView`, и у
 свежей ячейки `contentView` — единственный subview (проверено
 рантаймом). Добавишь картинку прямо в ячейку (`addSubview` на `self`) —
-она окажется под фоновыми view и не будет участвовать в анимациях
+она ляжет поверх `contentView`, закроет всё в нём и не будет участвовать в анимациях
 выделения.
 
 **`prepareForReuse()`** — коллекция вызывает этот метод перед тем, как
@@ -836,7 +850,7 @@ UIKit меряет всё в **точках** (points), а экран состо
 трафик и память.
 
 Округление до сотни нужно ради кеша и сервера: у соседних устройств
-(393, 390, 402 точки ширины) получится один и тот же размер 400 и один
+(390 и 393 точки ширины) получится один и тот же размер 400 и один
 и тот же URL. Так кеш срабатывает чаще, а сервер отдаёт уже
 подготовленные размеры. На iPad с 4 колонками и экраном @2x выйдет
 около 1024 / 4 × 2 = 512 пикселей, округляем до 600.
@@ -885,9 +899,16 @@ final class PhotoViewerViewController: UIViewController {
         super.viewDidLayoutSubviews()
         // Пока фото не приближено — оно ровно в размер экрана.
         if scrollView.zoomScale == scrollView.minimumZoomScale {
-            imageView.frame = scrollView.bounds
+            imageView.frame = CGRect(origin: .zero, size: scrollView.bounds.size)
             scrollView.contentSize = scrollView.bounds.size
         }
+    }
+
+    override func viewWillTransition(to size: CGSize,
+                                     with coordinator: any UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        // Перед поворотом сбрасываем зум, иначе кадр останется от старой ориентации.
+        scrollView.setZoomScale(scrollView.minimumZoomScale, animated: false)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -990,8 +1011,11 @@ extension PhotoViewerViewController: UIScrollViewDelegate {
 только в одном случае: в `viewDidLayoutSubviews` мы трогаем `frame`
 лишь пока `zoomScale == minimumZoomScale`, то есть пока `transform`
 единичный и `frame` имеет смысл. Если пользователь приблизил фото и
-повернул телефон, кадр не трогаем — и потому что он не определён, и
-потому что иначе зум сбросится рывком. Ограничениями Auto Layout
+повернул телефон, сначала сбрасываем зум в `viewWillTransition`, и
+раскладка идёт уже при единичном масштабе. Просто пропустить кадр нельзя:
+картинка осталась бы размером под старую ориентацию. Начало кадра —
+`.zero`, а не `scrollView.bounds` целиком: `bounds.origin` у scroll view —
+это сдвиг прокрутки. Ограничениями Auto Layout
 такой экран собрать тоже можно (через `contentLayoutGuide` scroll
 view), но для одной картинки на весь экран кадр короче.
 `contentMode = .scaleAspectFit` вписывает фото в экран целиком, с
@@ -1128,7 +1152,7 @@ enum PhotoSaver {
     static func save(_ image: UIImage) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized else { throw SaveError.notAllowed }
-        try await PHPhotoLibrary.shared().performChanges {
+        try await PHPhotoLibrary.shared().performChanges { @Sendable in
             PHAssetChangeRequest.creationRequestForAsset(from: image)
         }
     }
@@ -1147,6 +1171,11 @@ enum PhotoSaver {
   `try await` — автоматическая обёртка над
   `performChanges(_:completionHandler:)`, отдельной версии iOS она не
   требует (собирается и под iOS 14).
+- `@Sendable in` здесь обязателен. Блок изменений Photos вызывает на своей
+  фоновой очереди. Без пометки замыкание считается привязанным к главному
+  потоку, Swift 6 это проверит и **уронит приложение** при первом же
+  сохранении. Компилятор при этом молчит. `@Sendable` говорит: замыкание ни
+  к какому потоку не привязано.
 - `PHAssetChangeRequest.creationRequestForAsset(from:)` — «создай в
   медиатеке новый снимок из этой картинки».
 
@@ -1185,7 +1214,7 @@ extension GalleryViewController {
 }
 ```
 
-Сохраняем полноразмерную версию (1200 точек по длинной стороне), а не
+Сохраняем полноразмерную версию (1200 пикселей по длинной стороне), а не
 превью: в медиатеке пользователь захочет нормальное фото. Если оно уже
 открывалось в просмотре, оно в кеше и сохранится сразу.
 
@@ -1198,7 +1227,8 @@ extension GalleryViewController {
 Осталось само «тело» контроллера: хранимые свойства, создание коллекции
 и источник данных. Источник данных (data source) — объект, который
 отвечает коллекции на вопросы «сколько элементов?» и «какую ячейку
-показать под номером N?».
+показать под номером N?». У нас это сам контроллер: строка
+`collectionView.dataSource = self` назначает его.
 
 ```swift
 import UIKit
@@ -1296,7 +1326,7 @@ extension GalleryViewController: UICollectionViewDataSource {
   станет `nil` (почему делегаты в UIKit всегда weak — глава 0,
   раздел 0.9).
 - **Коллекция до верхнего края `view`.** Коллекция — это scroll view
-  (`UICollectionView → UIScrollView → UIView`, глава 0, раздел 0.5),
+  (`UICollectionView : UIScrollView : UIView`, глава 0, раздел 0.5),
   а у scroll view по умолчанию `contentInsetAdjustmentBehavior =
   .automatic`: система сама отступит сверху под навигационную панель и
   снизу под полоску «домой». Прокрученные фото красиво уезжают под
@@ -1416,7 +1446,7 @@ self`. Задача прогрева ничего не делает с резу�
   квадраты; правило колонок пересчитывается при повороте само.
   Раскладка — объект `NSObject`, не view: она только считает, где
   что стоит.
-- `UICollectionViewCell → UICollectionReusableView → UIView`: footer
+- `UICollectionViewCell : UICollectionReusableView : UIView`: footer
   и ячейка переиспользуются одинаково, но `contentView` и выделение
   есть только у ячейки; свои subviews — в `contentView`.
 - При зуме scroll view ставит картинке `transform`, и её `frame`

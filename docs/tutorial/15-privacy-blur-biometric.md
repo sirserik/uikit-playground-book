@@ -34,8 +34,8 @@ Splash, онбординг, экран-пояснение для разреше�
 (`UIWindowScene`) — один экземпляр интерфейса приложения, обычно с
 одним окном; формально сцена управляет одним **или несколькими**
 окнами (`windowScene.windows`). На iPhone сцена обычно одна, на iPad
-их может быть несколько. Сцена — не view и не окно: `UIWindowScene →
-UIScene → UIResponder` (глава 0, раздел 0.7). У сцены есть состояния:
+их может быть несколько. Сцена — не view и не окно: `UIWindowScene :
+UIScene : UIResponder` (глава 0, раздел 0.7). У сцены есть состояния:
 
 - **активна** (foreground active) — на экране, принимает касания;
 - **неактивна** (foreground inactive) — видна, но касания не получает:
@@ -76,7 +76,10 @@ UI to run in the background» описывает так: после того к�
 ## 11.2 Контроллер «жизненного» гейта
 
 В отличие от остальных гейтов, этот **не view controller**. Это
-обычный класс, который владеет двумя view и подписан на уведомления:
+обычный класс, который владеет двумя view и подписан на уведомления.
+Родителя у него нет: он не наследует ни `UIViewController`, ни `UIView`.
+Поэтому нет своего `view`, нет `viewDidLoad`, и экраном он не является.
+«Controller» в имени — просто «управляющий»:
 
 ```swift
 final class LifecycleSecurityController {
@@ -118,19 +121,21 @@ final class LifecycleSecurityController {
 
 Почему не view controller? Этот гейт не становится корневым экраном —
 он накладывается **поверх любого** экрана mini-app, включая модальные
-окна и alert'ы. Для этого накладки кладутся прямо в окно
+окна и alert'ы, которые уже открыты. Для этого накладки кладутся прямо в окно
 (`UIWindow`), выше всей иерархии view controller'ов. View controller
 для этого не нужен.
 
-Это возможно, потому что окно — тоже view: `UIWindow → UIView →
+Это возможно, потому что окно — тоже view: `UIWindow : UIView :
 UIResponder`. У него есть `addSubview`, `bounds`, `subviews`, и
 корневой экран (`rootViewController.view`) — лишь один из его
 подвидов. Само окно ничего не рисует: по документации Apple оно —
 «подложка», которая держит view и раздаёт им события. Подробно —
 глава 0, раздел 0.7.
 
-Контроллер принадлежит `BootCoordinator` (глава 4). Когда координатор
-показывает главный экран, он создаёт и запускает его:
+Кто кого держит: `SceneDelegate` держит `BootCoordinator` (глава 4),
+координатор в `showMain()` создаёт `LifecycleSecurityController` и
+вызывает у него `start()`, а тот уже сам создаёт две view и кладёт их в
+окно:
 
 ```swift
 private func startLifecycleSecurity() {
@@ -174,6 +179,13 @@ func start() {
         MainActor.assumeIsolated { self?.handleDidActivate() }
     }
     observers = [resign, background, active]
+
+    if manifest.requiresBiometricOnResume, let window {
+        needsUnlock = true       // холодный запуск: спрашиваем сразу
+        didAutoPrompt = true
+        showBiometricPrompt(on: window)
+        authenticate()
+    }
 }
 
 func stop() {
@@ -269,6 +281,10 @@ private func removeBlur() {
   экранов и alert'ов, которые показало само приложение. Чужие окна
   размытие не накрывает: системный запрос разрешения или окно Face ID
   живут в собственных окнах и процессах.
+- Клавиатуру размытие тоже не накрывает: она живёт в своём окне выше
+  нашего. Поэтому перед экраном блокировки мы снимаем фокус с поля:
+  `window.endEditing(true)`. Без этой строки человек без Face ID мог бы
+  печатать в поле под замком.
 
 Сам `UIVisualEffectView` — наследник `UIView`, но устроен из двух
 внутренних подвидов: «фон» с эффектом и `contentView`. Отсюда правила
@@ -344,6 +360,13 @@ private func handleDidActivate() {
 - **Потребность в проверке** (`needsUnlock = true`) появляется только
   при настоящем уходе в фон. Окно Face ID или Пункт управления фон не
   вызывают — значит, и новой проверки не будет.
+- **Холодный запуск.** Приложение могли смахнуть в переключателе и
+  открыть заново. Ухода в фон новый процесс не видел, поэтому
+  `needsUnlock` начинался бы с `false`, и замок обходился бы одним
+  движением. Для этого последние строки `start()` ставят экран
+  блокировки и спрашивают Face ID сразу.
+- Размытие ставится, если включён **любой** из двух флагов: экрану
+  блокировки оно нужно как подложка.
 - **При возвращении:** если проверка нужна — показываем экран
   блокировки и **один раз** автоматически запускаем Face ID
   (`didAutoPrompt`). Если человек отменил Face ID, окно закрылось,
@@ -373,6 +396,7 @@ private func handleDidActivate() {
 private func showBiometricPrompt(on window: UIWindow) {
     guard biometricPromptView == nil else { return }
     installBlur(on: window)
+    window.endEditing(true)   // убрать клавиатуру: поле под замком не принимает ввод
 
     let container = UIView(frame: window.bounds)
     container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -806,6 +830,13 @@ final class LifecycleSecurityController {
             MainActor.assumeIsolated { self?.handleDidActivate() }
         }
         observers = [resign, background, active]
+
+        if manifest.requiresBiometricOnResume, let window {
+            needsUnlock = true       // холодный запуск: спрашиваем сразу
+            didAutoPrompt = true
+            showBiometricPrompt(on: window)
+            authenticate()
+        }
     }
 
     func stop() {
@@ -857,6 +888,7 @@ final class LifecycleSecurityController {
     private func showBiometricPrompt(on window: UIWindow) {
         guard biometricPromptView == nil else { return }
         installBlur(on: window)
+        window.endEditing(true)   // убрать клавиатуру: поле под замком не принимает ввод
 
         let container = UIView(frame: window.bounds)
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1055,7 +1087,7 @@ private func handleDidActivate() {
   .systemMaterial)`, прямо в окне, поверх всего в этом окне: окно —
   тоже `UIView`, а `frame = window.bounds` плюс `autoresizingMask`
   держат накладку размером с окно.
-- Сцена (`UIWindowScene → UIScene → UIResponder`) — не окно и не view;
+- Сцена (`UIWindowScene : UIScene : UIResponder`) — не окно и не view;
   она управляет окнами и сообщает о смене состояния уведомлениями и
   методами делегата одновременно.
 - `MainActor.assumeIsolated` (iOS 13+) — мост между замыканием

@@ -76,23 +76,28 @@ Widget Extension её нет. Значит, код виджета по умол�
 
 ## 42.3 Модель, запись в таймлайне и провайдер
 
-Сначала общая модель задачи и хранилище в App Group (что это — в 42.4):
+В главе 12 у задачи много полей: заметка, категория, срок. Виджету нужны
+три: номер, название и галочка. Поэтому заводим вторую, маленькую модель —
+`WidgetTodo`. Имя другое не случайно: `Todo` в приложении уже есть, и два
+типа с одним именем компилятор не примет.
+
+Модель и хранилище в App Group (что это — в 42.4):
 
 ```swift
 import WidgetKit
 import SwiftUI
 
 // Этот файл входит в оба таргета — приложение и виджет
-nonisolated struct Todo: Codable, Identifiable, Hashable {
+nonisolated struct WidgetTodo: Codable, Identifiable, Hashable {
     var id = UUID()
     var title: String
     var isDone: Bool = false
 }
 
-extension Todo {
+extension WidgetTodo {
     static let previewList = [
-        Todo(title: "Забрать посылку"),
-        Todo(title: "Купить продукты", isDone: true),
+        WidgetTodo(title: "Забрать посылку"),
+        WidgetTodo(title: "Купить продукты", isDone: true),
     ]
 }
 
@@ -100,15 +105,15 @@ nonisolated enum SharedTodoStore {
     static let appGroup = "group.kz.example.playground"
     static let key = "todos"
 
-    static func load() -> [Todo] {
+    static func load() -> [WidgetTodo] {
         guard let defaults = UserDefaults(suiteName: appGroup),
               let data = defaults.data(forKey: key),
-              let todos = try? JSONDecoder().decode([Todo].self, from: data)
+              let todos = try? JSONDecoder().decode([WidgetTodo].self, from: data)
         else { return [] }
         return todos
     }
 
-    static func save(_ todos: [Todo]) {
+    static func save(_ todos: [WidgetTodo]) {
         guard let defaults = UserDefaults(suiteName: appGroup),
               let data = try? JSONEncoder().encode(todos) else { return }
         defaults.set(data, forKey: key)
@@ -118,7 +123,7 @@ nonisolated enum SharedTodoStore {
 
 - `Identifiable` нужен SwiftUI, чтобы строить список через `ForEach`:
   у каждой задачи есть стабильный `id`.
-- `nonisolated` у `Todo` и `SharedTodoStore` — потому что файл входит в
+- `nonisolated` у `WidgetTodo` и `SharedTodoStore` — потому что файл входит в
   **оба** таргета. В приложении по умолчанию всё на главном акторе, в
   виджете — нет. Без `nonisolated` в приложении эти типы стали бы
   «главноакторными», и код интента из 42.10 (`ToggleTodoIntent`), чей
@@ -135,17 +140,17 @@ nonisolated enum SharedTodoStore {
 ```swift
 struct TodoEntry: TimelineEntry {
     let date: Date
-    let todos: [Todo]
+    let todos: [WidgetTodo]
 }
 
 struct TodoProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodoEntry {
-        TodoEntry(date: Date(), todos: Todo.previewList)
+        TodoEntry(date: Date(), todos: WidgetTodo.previewList)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TodoEntry) -> Void) {
         if context.isPreview {
-            completion(TodoEntry(date: Date(), todos: Todo.previewList))
+            completion(TodoEntry(date: Date(), todos: WidgetTodo.previewList))
         } else {
             completion(TodoEntry(date: Date(), todos: SharedTodoStore.load()))
         }
@@ -204,29 +209,50 @@ struct TodoProvider: TimelineProvider {
    **App Groups** → добавь `group.kz.example.playground`.
 2. То же самое у таргета виджета — **та же** группа.
 
-Приложение сохраняет задачи в группу и просит WidgetKit перерисовать
-виджет:
+Хранилище приложения из главы 12 остаётся главным. Оно только кладёт в
+группу копию для виджета. Новый файл в таргете приложения:
 
 ```swift
 import WidgetKit
 
-// Этот код — в таргете приложения
-final class TodoStorage {
-    static let shared = TodoStorage()
-    private(set) var todos: [Todo] = SharedTodoStore.load()
+// TodoStorage+Widget.swift — таргет приложения
+extension TodoStorage {
 
-    func add(_ todo: Todo) {
-        todos.append(todo)
-        SharedTodoStore.save(todos)
-        WidgetCenter.shared.reloadTimelines(ofKind: "TodoWidget")
+    /// Приложение → виджет: кладём короткую копию задач
+    func shareWithWidget() {
+        SharedTodoStore.save(items.map {
+            WidgetTodo(id: $0.id, title: $0.title, isDone: $0.isCompleted)
+        })
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Виджет → приложение: забираем галочки, поставленные на виджете
+    func applyWidgetChanges() {
+        for small in SharedTodoStore.load() {
+            guard let todo = items.first(where: { $0.id == small.id }),
+                  todo.isCompleted != small.isDone else { continue }
+            toggleCompleted(id: todo.id)
+        }
     }
 }
 ```
 
-`WidgetCenter.shared.reloadTimelines(ofKind:)` — «данные изменились,
-перезапроси таймлайн у виджета с таким `kind`». Без этого вызова новая
-задача появится на виджете, только когда подойдёт очередь по
-расписанию — через полчаса.
+Подключаем в двух местах.
+
+1. В `TodoStorage` из главы 12, в методе `save()`, после
+   `defaults.set(data, forKey: key)` добавь `shareWithWidget()`. Теперь любое
+   изменение задач доходит до виджета.
+2. В `SceneDelegate`, в `sceneWillEnterForeground`, добавь
+   `TodoStorage.shared.applyWidgetChanges()`. Пока приложение было в фоне,
+   человек мог поставить галочку на виджете (42.10).
+
+Второй шаг легко забыть. Виджет меняет файл, а не память приложения.
+Без него приложение покажет старое, а первое же сохранение сотрёт галочку.
+
+`reloadAllTimelines()` — «данные изменились, перезапроси таймлайны всех
+виджетов приложения». Без этого вызова новая задача появится на виджете
+только по расписанию, через полчаса. Если виджетов много, а изменился один,
+есть `reloadTimelines(ofKind:)`.
 
 Для файлов (например, картинок) у App Group есть общая папка:
 
@@ -255,8 +281,7 @@ struct TodoWidgetView: View {
 
     private var limit: Int {
         switch family {
-        case .systemSmall: return 3
-        case .systemMedium: return 4
+        case .systemSmall, .systemMedium: return 3
         default: return 8
         }
     }
@@ -289,11 +314,13 @@ extension View {
     // На iOS 17+ фон виджета задаётся через containerBackground,
     // иначе система покажет заглушку вместо виджета. На iOS 14–16 — обычный фон.
     @ViewBuilder
-    func widgetBackground(_ color: Color) -> some View {
+    func widgetBackground(_ color: Color, padded: Bool = true) -> some View {
         if #available(iOS 17.0, *) {
             containerBackground(color, for: .widget)
-        } else {
+        } else if padded {
             padding().background(color)
+        } else {
+            background(color)        // экран блокировки: места мало, отступ не нужен
         }
     }
 }
@@ -305,7 +332,8 @@ extension View {
   выравниванием по левому краю и отступом 4 точки, аналог
   вертикального `UIStackView`.
 - `@Environment(\.widgetFamily)` — размер, в котором система сейчас
-  рисует виджет. В маленький влезает 3 строки, в средний — 4.
+  рисует виджет. Маленький и средний одной высоты, средний просто шире.
+  Поэтому в обоих по 3 строки, а больше — только в большом.
 - `ForEach(entry.todos.prefix(limit))` — первые `limit` задач.
 - `.strikethrough(todo.isDone)` — зачеркнуть выполненные.
 - `widgetBackground` — наш помощник. С iOS 17 виджет **обязан** задать
@@ -352,7 +380,7 @@ struct TodoWidget: Widget {
 Для быстрой отладки внешнего вида в Xcode есть превью (`#Preview(as:
 .systemSmall)`, iOS 17+). Для проверки таймлайна полезно запустить
 приложение, добавить задачу и убедиться, что виджет обновился сразу —
-это и есть работа `reloadTimelines`.
+это и есть работа `reloadAllTimelines`.
 
 ## 42.7 Тап по виджету — deep link
 
@@ -399,6 +427,7 @@ struct CreateTodoIntent: AppIntent {
         guard !text.isEmpty else {
             throw $todoText.needsValueError("Какую задачу добавить?")
         }
+        TodoStorage.shared.applyWidgetChanges()   // сначала забрать галочки с виджета
         TodoStorage.shared.add(Todo(title: text))
         return .result(dialog: "Создано: \(text)")
     }
@@ -503,7 +532,7 @@ struct TodoLockWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "TodoLockWidget", provider: TodoProvider()) { entry in
             TodoCountAccessoryView(entry: entry)
-                .widgetBackground(Color.clear)
+                .widgetBackground(Color.clear, padded: false)
         }
         .configurationDisplayName("Задачи на экране блокировки")
         .description("Сколько задач осталось")
@@ -527,12 +556,12 @@ struct PlaygroundWidgets: WidgetBundle {
 - `AccessoryWidgetBackground()` — стандартная полупрозрачная подложка
   кружка.
 - `.widgetAccentable()` — эта часть окрасится акцентным цветом.
-- `.privacySensitive()` — текст задачи **скрывается**, пока телефон
-  заблокирован. Название задачи может быть личным («Записаться к
-  врачу»), а экран блокировки видит кто угодно. Это правильный ответ на
-  вопрос «как защитить данные в виджете»; ключ `NSWidgetWantsLocation`
-  про другое — он нужен виджетам, которые
-  запрашивают геопозицию.
+- `.privacySensitive()` — пометка «это личное». Название задачи может быть
+  личным («Записаться к врачу»), а экран блокировки видит кто угодно.
+  По умолчанию текст всё равно **виден**. Заглушка появится, если человек
+  сам закрыл виджеты: Настройки → Face ID и код-пароль → «Доступ с
+  блокировкой экрана». Нужно прятать всегда — добавь расширению capability
+  **Data Protection**: до разблокировки система покажет заглушку.
 - `WidgetBundle` — несколько виджетов в одном расширении; `@main` теперь
   стоит на нём, а у `TodoWidget` его нужно убрать.
 - `if #available(iOS 16.1, *)` — внутри `WidgetBundle` компилятор требует
@@ -578,7 +607,7 @@ struct ToggleTodoIntent: AppIntent {
 
 @available(iOS 17.0, *)
 struct TodoRow: View {
-    let todo: Todo
+    let todo: WidgetTodo
 
     var body: some View {
         Button(intent: ToggleTodoIntent(todoID: todo.id)) {
@@ -595,9 +624,12 @@ struct TodoRow: View {
 - `init(todoID:)` — наш удобный инициализатор для кнопки.
 - `@Parameter var todoID: String` — храним `UUID` строкой: параметры
   интентов поддерживают ограниченный набор типов, а строка есть всегда.
-- `perform()` здесь **без** `@MainActor`: интент выполняется в процессе
-  виджета, и он трогает только `SharedTodoStore`, помеченный
-  `nonisolated` (42.3).
+- `perform()` здесь **без** `@MainActor`. Нажатие на виджете выполняет
+  интент в процессе расширения, но файл собирается и в приложении. Поэтому
+  он трогает только `SharedTodoStore`, помеченный `nonisolated` (42.3): такой
+  код годится для обоих.
+- Галочка попадает в общий файл. Приложение заберёт её в
+  `applyWidgetChanges()` (42.4).
 - После выполнения интента, запущенного кнопкой виджета, система сама
   перезагружает таймлайн — виджет перерисуется с новой галочкой.
 - `Button(intent:)` — кнопка SwiftUI, которая вместо замыкания
@@ -765,8 +797,8 @@ struct DeliveryLiveActivity: Widget {
 блокировки, в StandBy на тумбочке. Правила:
 
 - **`.privacySensitive()`** на всём, что личное: суммы, сообщения,
-  названия задач. На заблокированном устройстве система заменит такой
-  текст заглушкой.
+  названия задач. Тогда человек сможет скрыть их в настройках (42.9). Для
+  гарантии — capability Data Protection у расширения.
 - **Privacy Manifest** — отдельный у расширения, если оно пользуется
   required reason API (App Group `UserDefaults` — это `1C8F.1`).
 - **Геопозиция в виджете** — если виджет сам запрашивает местоположение,
@@ -789,7 +821,7 @@ struct DeliveryLiveActivity: Widget {
 
 ```swift
 struct TodoWidgetHeader: View {
-    let todos: [Todo]
+    let todos: [WidgetTodo]
 
     var body: some View {
         let left = todos.filter { !$0.isDone }.count
@@ -801,7 +833,7 @@ struct TodoWidgetHeader: View {
 
 В `TodoWidgetView` заменяешь `Text("Список дел")` на
 `TodoWidgetHeader(todos: entry.todos)`. Проверка: для
-`Todo.previewList` (одна задача выполнена, одна нет) заголовок в
+`WidgetTodo.previewList` (одна задача выполнена, одна нет) заголовок в
 галерее виджетов — «Список дел · 1».
 
 ## Что мы выучили
@@ -811,9 +843,10 @@ struct TodoWidgetHeader: View {
 - **`TimelineProvider`**: `placeholder`, `getSnapshot` (с
   `context.isPreview`), `getTimeline` с политикой `.after`.
 - **Бюджет** — обычно 40–70 обновлений в сутки; после изменения данных
-  в приложении — `WidgetCenter.shared.reloadTimelines(ofKind:)`.
+  в приложении — `WidgetCenter.shared.reloadAllTimelines()`.
 - **App Group** — общий `UserDefaults` и папка для приложения и
   виджета. Общие типы в файлах для двух таргетов — `nonisolated`.
+  Приложение кладёт копию для виджета и при возврате забирает галочки.
 - **iOS 17+**: фон через `containerBackground(_:for: .widget)`,
   интерактивные виджеты через `Button(intent:)`.
 - **Тап**: `widgetURL` (единственный вариант для `systemSmall`) и `Link`.

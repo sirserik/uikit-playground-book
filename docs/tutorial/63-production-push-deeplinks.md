@@ -98,6 +98,7 @@ Apple, который связывает приложение, команду и
 | Как установлена сборка                  | `aps-environment` | Сервер APNs            |
 |-----------------------------------------|-------------------|------------------------|
 | Запуск из Xcode на своём iPhone         | `development`     | sandbox                |
+| Ad Hoc (файл `.ipa` своим устройствам)  | `production`      | production             |
 | TestFlight                              | `production`      | production             |
 | App Store                               | `production`      | production             |
 
@@ -108,8 +109,9 @@ TestFlight ещё до выхода в App Store.
 Ошибка номер один на практике: сборка из TestFlight регистрируется в
 production, а сервер шлёт в sandbox — или наоборот. Токен из одной
 среды в другой не работает, APNs отвечает ошибкой `BadDeviceToken`.
-Поэтому вместе с токеном отправляй на сервер и среду (например, по
-флагу сборки `DEBUG`).
+Поэтому вместе с токеном отправляй на сервер и среду. Флаг `DEBUG`
+тут подводит: среду решает профиль подписи, а не вид сборки. Release,
+запущенный из Xcode на своём iPhone, — это всё ещё sandbox.
 
 ## 41.4 Xcode: capability
 
@@ -139,8 +141,10 @@ Capability**:
 [Registering your app with APNs](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns)
 регистрироваться нужно **при каждом запуске**: APNs выдаёт новый токен
 после восстановления из резервной копии, установки на новое устройство
-и переустановки системы. Там же прямо сказано: не кэшируй токен
-локально.
+и переустановки системы. Там же сказано: не кэшируй токен
+локально. То есть не бери его из `UserDefaults`: при каждом запуске проси
+заново и отправляй на сервер тот, что пришёл. На сервере он, конечно,
+хранится.
 
 ```swift
 import UIKit
@@ -477,14 +481,30 @@ enum DeepLink: Equatable {
 ```swift
 final class DeepLinkRouter {
     static let shared = DeepLinkRouter()
-    weak var navigationController: UINavigationController?
+    private var pending: DeepLink?       // ссылка, которая ждёт главный экран
+
+    weak var navigationController: UINavigationController? {
+        didSet {
+            guard navigationController != nil, let link = pending else { return }
+            pending = nil
+            show(link)
+        }
+    }
 
     func open(_ url: URL) {
         guard let link = DeepLink(url: url) else {
             print("Неизвестная ссылка, игнорируем: \(url)")
             return
         }
-        guard let nav = navigationController else { return }
+        show(link)
+    }
+
+    private func show(_ link: DeepLink) {
+        guard let nav = navigationController else {
+            pending = link               // главного экрана ещё нет — запомним
+            return
+        }
+        nav.dismiss(animated: false)     // закрыть лист, если он открыт поверх
         nav.popToRootViewController(animated: false)
         switch link {
         case .chat(let id):
@@ -501,6 +521,11 @@ final class DeepLinkRouter {
     }
 }
 ```
+
+Зачем `pending`. По ссылке приложение могло запуститься с нуля, а перед
+главным экраном стоят splash, онбординг и вход (часть II). Навигации ещё нет,
+и без `pending` ссылка потерялась бы. Мы запоминаем её, а `didSet` откроет,
+когда главный экран появится.
 
 `weak var navigationController` — маршрутизатор живёт всё время работы
 приложения (`static let shared`), а контроллер навигации — только пока
@@ -552,8 +577,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 ```
 
 Что здесь строится в `scene(_:willConnectTo:options:)`. Сцена
-(`UIWindowScene → UIScene → UIResponder`) — не view, а «сеанс» приложения
-на экране; она владеет окнами. Окно — `UIWindow → UIView`, корень дерева
+(`UIWindowScene : UIScene : UIResponder`) — не view, а «сеанс» приложения
+на экране; она владеет окнами. Окно — `UIWindow : UIView`, корень дерева
 view: `UIWindow(windowScene:)` привязывает его к сцене,
 `rootViewController` даёт окну единственный верхний subview — `nav.view`, а
 `makeKeyAndVisible()` показывает окно (снимает `isHidden`) и делает его
@@ -784,8 +809,24 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         bestAttempt = content
-        content.title = "Расшифровано: \(content.title)"
-        contentHandler(content)
+        
+        // Адрес картинки мы сами положили в payload
+        guard let text = content.userInfo["image_url"] as? String,
+              let url = URL(string: text) else {
+            contentHandler(content)
+            return
+        }
+        URLSession.shared.downloadTask(with: url) { tempURL, _, _ in
+            if let tempURL {
+                // По расширению .jpg система понимает, что это картинка
+                let file = tempURL.deletingPathExtension().appendingPathExtension("jpg")
+                try? FileManager.default.moveItem(at: tempURL, to: file)
+                if let image = try? UNNotificationAttachment(identifier: "image", url: file) {
+                    content.attachments = [image]
+                }
+            }
+            contentHandler(content)      // с картинкой или без неё
+        }.resume()
     }
 
     override func serviceExtensionTimeWillExpire() {
@@ -801,6 +842,12 @@ final class NotificationService: UNNotificationServiceExtension {
   которую можно менять. Не пиши `as!`: если
   приведение не удастся, расширение упадёт, и уведомление покажется
   без изменений. С `guard` мы явно отдаём оригинал.
+- `UNNotificationAttachment` — вложение. Ему нужен файл на телефоне, а не
+  ссылка на сайт, поэтому картинку сначала скачиваем.
+- Компилятор даст два жёлтых предупреждения: `content` и `contentHandler`
+  уходят в замыкание, которое выполнится на другом потоке. Это не ошибка,
+  проект собирается. Здесь это безопасно: после старта загрузки мы сами их
+  больше не меняем.
 - `contentHandler(content)` — «показывай вот это». Вызвать нужно ровно
   один раз.
 - `serviceExtensionTimeWillExpire()` — у расширения ограниченное время

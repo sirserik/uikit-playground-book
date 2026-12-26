@@ -114,7 +114,9 @@ Reduce Motion, 44 точки) разобран в главе 34 (Cookbook — ac
       масштабирующие анимации заменены на плавное появление или
       мгновенный переход (34.5).
 - [ ] Параллакс (глава 21) отключается.
-- [ ] Автовоспроизведение видео не стартует само.
+- [ ] Видео не запускается само, если выключен «Автопредпросмотр видео»
+      (`UIAccessibility.isVideoAutoplayEnabled == false`). Это отдельная
+      настройка, не «Уменьшение движения».
 
 ### Не только цветом
 
@@ -171,14 +173,15 @@ import XCTest
 final class AccessibilityAuditTests: XCTestCase {
 
     @MainActor
-    func testTodoListPassesAccessibilityAudit() throws {
+    func testTodoDetailPassesAccessibilityAudit() throws {
         guard #available(iOS 17.0, *) else {
             throw XCTSkip("Аудит доступности в UI-тестах есть с iOS 17")
         }
         let app = XCUIApplication()
         app.launch()
         app.cells.firstMatch.tap()        // открыть экран, который проверяем
-        app.navigationBars.buttons.firstMatch.tap()
+        
+
 
         try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .hitRegion, .sufficientElementDescription]) { issue in
             // Вернуть true — «эту находку игнорируем»
@@ -267,7 +270,7 @@ Inspector → Settings выставь самый крупный размер. З
 - пружинные и масштабирующие переходы заменились на плавное появление
   или мгновенную смену;
 - параллакс не работает;
-- видео не запускается само;
+- выключи рядом «Автопредпросмотр видео»: видео не запускается само;
 - модальные экраны появляются без «вылета» снизу, если твой переход
   собственный.
 
@@ -317,7 +320,7 @@ Inspector → Settings выставь самый крупный размер. З
       строки»), а не `UIEdgeInsets` (left/right). Тогда при
       арабском интерфейсе отступы зеркалятся сами.
 - [ ] Числа, даты и деньги — через форматтеры с локалью (глава 31):
-      «1 234,50 ₸» в Казахстане и «₸1,234.50» в США — это одно число.
+      «1 234,50 ₸» в Казахстане и «KZT 1,234.50» в США — это одно число.
 - [ ] Проверено в Xcode: схема → Run → Options → App Language, в том
       числе псевдоязыки «Double-Length Pseudolanguage» (удвоенные строки)
       и «Right-to-Left Pseudolanguage».
@@ -436,6 +439,9 @@ App Store:
 - **Production** (часть V) — скриншоты, приватность и манифест, удаление
   аккаунта, пуши и ссылки, виджеты и App Intents, аудит доступности.
 
+Впереди часть VI: свои view, списки на коллекции, iPad, SwiftUI внутри
+UIKit, новинки iOS 26 и отладка.
+
 ## Что мы выучили в этой главе
 
 - **Accessibility Nutrition Labels** — девять функций; пока добровольно,
@@ -471,14 +477,4 @@ App Store:
 - [Reducing your app's launch time](https://developer.apple.com/documentation/xcode/reducing-your-app-s-launch-time) — что влияет на время запуска.
 - [App Review Guidelines — 2.1 App Completeness](https://developer.apple.com/app-store/review/guidelines/#app-completeness) — демо-аккаунт и Review Notes.
 
----
-
-**Это конец основного текста.** Спасибо, что прошёл этот путь. iOS-разработка —
-большой мир, эта книга — карта основных районов. Дальше — практика на
-своём проекте. Нашёл ошибку или неясное место — открой issue в
-репозитории книги
-[sirserik/uikit-playground-book](https://github.com/sirserik/uikit-playground-book).
-
-Удачи в App Store!
-
-→ [Приложение. Словарь терминов](./90-glossary.md)
+→ [Глава 44. Свой view и свой контрол](./70-deep-custom-view.md)

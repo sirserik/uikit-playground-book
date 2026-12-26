@@ -13,7 +13,7 @@
 Два понятия, на которых держится вся глава.
 
 **Ячейка** (cell) — одна строка таблицы, объект `UITableViewCell`. По
-родословной это `UITableViewCell → UIView` напрямую: не `UIControl`
+родословной это `UITableViewCell : UIView` напрямую: не `UIControl`
 (подсветку и выделение делает таблица, а не target-action) и не
 view controller. Внутри у ячейки несколько слоёв: снизу
 `backgroundView` и `selectedBackgroundView`, над ними `contentView` —
@@ -50,6 +50,8 @@ content.textProperties.font = .preferredFont(forTextStyle: .body)
 content.secondaryTextProperties.color = .secondaryLabel
 content.prefersSideBySideTextAndSecondaryText = true
 cell.contentConfiguration = content
+cell.accessoryView = nil            // ячейка могла прийти от строки с переключателем
+cell.selectionStyle = .default
 cell.accessoryType = .disclosureIndicator
 ```
 
@@ -167,6 +169,12 @@ cycle): переключатель держит своё действие, де�
 
 - **Замыкание захватывает сам контрол** — цикл удержания. Бери контрол
   из `action.sender`.
+- **Аксессуар не сброшен.** Ячейка, побывавшая строкой с переключателем,
+  придёт в обычную строку вместе с ним. Если строки разного вида делят
+  один идентификатор, в каждой ветке `cellForRowAt` выставляй
+  `accessoryView`, `accessoryType` и `selectionStyle` — в том числе в `nil`,
+  `.none` и `.default`. Короткие рецепты ниже этих строк не повторяют.
+  Проще завести свой идентификатор на каждый вид строки.
 - **Состояние переключателя не из данных.** `toggle.isOn` надо
   выставлять в `cellForRowAt` каждый раз из модели. Иначе при прокрутке
   переключатель «перепрыгнет» в чужое положение.
@@ -535,7 +543,7 @@ cell.selectionStyle = .none
 `UIDatePicker` умеет выглядеть по-разному, стиль задаёт
 `preferredDatePickerStyle` (iOS 13.4+):
 
-- `.compact` (iOS 14+) — маленькие «таблетки» с датой и временем прямо
+- `.compact` (iOS 13.4+) — маленькие «таблетки» с датой и временем прямо
   в строке. Тап по таблетке открывает поверх экрана календарь или
   выбор времени. Лучший вариант для строки таблицы.
 - `.inline` (iOS 14+) — полный календарь прямо на экране, занимает
@@ -755,11 +763,17 @@ cell.contentConfiguration = content
 настроить строку, где этот пользователь сейчас:
 
 ```swift
+private var loadingAvatars: Set<User.ID> = []
+
 func loadAvatarIfNeeded(for user: User) {
-    guard avatarCache[user.id] == nil else { return }
+    guard avatarCache[user.id] == nil,
+          !loadingAvatars.contains(user.id) else { return }
+    loadingAvatars.insert(user.id)
     Task { [weak self] in
-        guard let image = await AvatarLoader.image(for: user.avatarURL),
-              let self else { return }
+        let image = await AvatarLoader.image(for: user.avatarURL)
+        guard let self else { return }
+        loadingAvatars.remove(user.id)
+        guard let image else { return }
         avatarCache[user.id] = image
         if let row = users.firstIndex(where: { $0.id == user.id }) {
             tableView.reconfigureRows(at: [IndexPath(row: row, section: 0)])
@@ -767,6 +781,9 @@ func loadAvatarIfNeeded(for user: User) {
     }
 }
 ```
+
+`loadingAvatars` помнит, чьи фото уже в пути. Без него каждое появление
+строки при прокрутке запускало бы ещё один запрос за той же картинкой.
 
 `reconfigureRows(at:)` (iOS 15+) заново вызывает `cellForRowAt` для
 строки, у которой сейчас есть ячейка (видимой или предзагруженной), и
@@ -859,7 +876,7 @@ cell.accessoryView = slider
 
 ## Что мы выучили
 
-- **Ячейка** — `UITableViewCell → UIView` (не `UIControl`); своё — только
+- **Ячейка** — `UITableViewCell : UIView` (не `UIControl`); своё — только
   в `contentView`, аксессуар лежит вне его; `contentConfiguration`
   подменяет `contentView` на view конфигурации.
 - **Переиспользование**: в `cellForRowAt` выставляй каждое зависящее

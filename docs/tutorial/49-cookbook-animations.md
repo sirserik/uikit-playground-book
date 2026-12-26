@@ -14,7 +14,7 @@
 рисует их **Core Animation** — слой системы, который работает с
 `CALayer`. У каждого `UIView` внутри есть ровно один свой слой
 (`view.layer`), и именно слой отображается на экране. Слой — не view:
-`CALayer → NSObject`, он не responder, не получает касаний и не
+`CALayer : NSObject`, он не responder, не получает касаний и не
 участвует в Auto Layout (глава 0, разделы 0.3 и 0.8).
 
 Две вещи, которые важно держать в голове:
@@ -59,9 +59,11 @@ UIView.animate(withDuration: 0.3) {
 - `backgroundColor`.
 
 Плюс `constant` у констрейнта — не напрямую, а через
-`layoutIfNeeded()` (раздел 32.8). `isHidden` не анимируется — прячут
-через `alpha` (замер на симуляторе: после `isHidden = true` внутри
-блока у слоя не появилось ни одной анимации).
+`layoutIfNeeded()` (раздел 32.8). `isHidden` у обычного view не
+анимируется — прячут через `alpha` (замер на симуляторе: после
+`isHidden = true` внутри блока у слоя не появилось ни одной анимации).
+Исключение — view внутри `UIStackView`: там `isHidden = true` в
+анимационном блоке плавно схлопывает его и сдвигает соседей.
 
 Со свойствами слоя (`view.layer.cornerRadius`, `shadowOpacity`,
 `borderColor`…) всё тоньше, и здесь ошибаются в обе стороны. Снаружи
@@ -317,6 +319,7 @@ pulse.toValue = 1.4
 pulse.duration = 0.8
 pulse.autoreverses = true
 pulse.repeatCount = .infinity
+pulse.isRemovedOnCompletion = false   // иначе замрёт после фона
 view.layer.add(pulse, forKey: "pulse")
 ```
 
@@ -336,7 +339,7 @@ view.layer.add(pulse, forKey: "pulse")
   `pulse` после добавления бессмысленно.
 
 Сама анимация — не слой и не view, а объект-описание:
-`CABasicAnimation → CAPropertyAnimation → CAAnimation → NSObject`
+`CABasicAnimation : CAPropertyAnimation : CAAnimation : NSObject`
 (глава 0, раздел 0.8).
 
 Чем это отличается от `UIView.animate`: `CABasicAnimation` **не
@@ -575,16 +578,23 @@ func animateTransition(using ctx: UIViewControllerContextTransitioning) {
 С iOS 18 в UIKit появился готовый zoom-переход:
 
 ```swift
-let thumbnail = cell.imageView   // миниатюра, из которой «вырастет» экран
+let itemID = item.id
 if #available(iOS 18, *) {
-    detail.preferredTransition = .zoom { _ in thumbnail }
+    detail.preferredTransition = .zoom { [weak self] _ in
+        guard let self,
+              let row = self.items.firstIndex(where: { $0.id == itemID })
+        else { return nil }
+        let cell = self.tableView.cellForRow(at: IndexPath(row: row, section: 0))
+        return cell?.imageView      // миниатюра, из которой «вырастет» экран
+    }
 }
 navigationController?.pushViewController(detail, animated: true)
 ```
 
 Замыкание возвращает view, **из которого** вырастает новый экран.
-Миниатюру кладём в локальную константу, чтобы замыкание не захватывало
-весь контроллер через `self`. На
+Его зовут дважды: при открытии и при возврате. К возврату ячейка могла
+уйти под другую строку, поэтому ищем её заново по `id`. `nil` — обычный
+переход. На
 iOS 15–17 условие не выполнится, и экран откроется обычным переходом.
 
 ## 32.12 Вращение
@@ -600,6 +610,7 @@ rotate.fromValue = 0
 rotate.toValue = 2 * Double.pi
 rotate.duration = 1.0
 rotate.repeatCount = .infinity
+rotate.isRemovedOnCompletion = false
 view.layer.add(rotate, forKey: "spin")
 ```
 
@@ -734,7 +745,8 @@ func pressAnimation(_ button: UIButton) {
 - **`UIView.animate`** — задаёшь конечное значение, система
   интерполирует. Модель меняется сразу, на экране — presentation layer.
   Документированные свойства — `frame`, `bounds`, `center`,
-  `transform`, `alpha`, `backgroundColor`; `isHidden` — нет; свойства
+  `transform`, `alpha`, `backgroundColor`; `isHidden` — нет (кроме
+  view внутри `UIStackView`); свойства
   `view.layer` на практике анимируются, свои sublayer — нет.
 - **Кривые**: ease-in-out (по умолчанию) — разгон и торможение;
   ease-out — для появления; ease-in — для ухода; linear — для

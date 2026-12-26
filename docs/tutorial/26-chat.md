@@ -170,7 +170,9 @@ extension ChatViewController {
 
 Этот код лежит в `ChatViewController.swift`, в том же файле, что и сам
 класс (он будет в 18.11). Поэтому расширение видит его `private`-
-свойства: `messages`, `tableView` и другие.
+свойства: `messages`, `tableView` и другие. `extension` — не наследник и не
+новый класс, а продолжение того же `ChatViewController`, записанное
+отдельным куском. Объект по-прежнему один.
 
 По шагам:
 
@@ -362,6 +364,7 @@ final class TypingIndicatorCell: UITableViewCell {
             animation.duration = 0.5
             animation.autoreverses = true
             animation.repeatCount = .infinity
+            animation.isRemovedOnCompletion = false   // иначе замрёт после фона
             animation.beginTime = now + Double(index) * 0.15
             dot.layer.add(animation, forKey: "bounce")
         }
@@ -395,6 +398,9 @@ view со своим фоном, и белый квадрат под пузыр�
 - `autoreverses = true` — потом обратно вниз, ещё полсекунды: полный
   «прыжок» занимает секунду;
 - `repeatCount = .infinity` — бесконечно;
+- `isRemovedOnCompletion = false` — не снимать анимацию, когда приложение
+  уходит в фон. Без этого после возврата точки стоят на месте: мы это
+  проверили;
 - `beginTime = now + index * 0.15` — первая точка стартует сразу,
   вторая через 0,15 секунды, третья через 0,3. Получается бегущая
   волна.
@@ -420,12 +426,12 @@ view со своим фоном, и белый квадрат под пузыр�
 
 Layout guide («направляющая») — невидимый прямоугольник, к которому
 можно привязывать ограничения Auto Layout, как к обычному виду. При
-этом это не view: `UILayoutGuide → NSObject`, у неё нет слоя, она не
+этом это не view: `UILayoutGuide : NSObject`, у неё нет слоя, она не
 входит в дерево subviews и не получает касаний — только даёт якоря
 (anchors) и `layoutFrame` (глава 0, раздел 0.8). Самый известный
 пример — `safeAreaLayoutGuide`, безопасная зона экрана. В iOS 15
-появился `view.keyboardLayoutGuide` (класс `UIKeyboardLayoutGuide →
-UITrackingLayoutGuide → UILayoutGuide`) — направляющая, которая
+появился `view.keyboardLayoutGuide` (класс `UIKeyboardLayoutGuide :
+UITrackingLayoutGuide : UILayoutGuide`) — направляющая, которая
 совпадает с клавиатурой: поднимается вместе с ней и опускается
 обратно.
 
@@ -587,8 +593,8 @@ extension ComposerView: UITextViewDelegate {
 
 - **`UITextView`, а не `UITextField`.** Текстовое поле однострочное,
   а сообщение может быть длинным, с переносами строк. Классы эти —
-  дальние родственники: `UITextField → UIControl → UIView`, а
-  `UITextView → UIScrollView → UIView`. Текстовое поле — контрол, у
+  дальние родственники: `UITextField : UIControl : UIView`, а
+  `UITextView : UIScrollView : UIView`. Текстовое поле — контрол, у
   него есть `addAction(_:for:)` и событие `.editingChanged`. Текстовый
   вид — scroll view, не контрол: ни `addTarget`, ни `addAction` у него
   нет (проверено рантаймом), об изменениях он сообщает делегату
@@ -931,7 +937,10 @@ final class ChatViewController: UIViewController {
         super.viewDidLayoutSubviews()
         // Клавиатура поднялась — таблица стала ниже. Держим последние сообщения на виду.
         let height = tableView.bounds.height
-        if height < lastTableHeight {
+        // Был ли человек внизу списка до изменения высоты?
+        let oldBottom = tableView.contentOffset.y + lastTableHeight
+        let wasAtBottom = oldBottom >= tableView.contentSize.height - 40
+        if height < lastTableHeight, wasAtBottom {
             scrollToBottom(animated: false)
         }
         lastTableHeight = height
@@ -960,8 +969,10 @@ final class ChatViewController: UIViewController {
   кольцо, и закрытый чат остался бы в памяти.
 - **`lastTableHeight`** в `viewDidLayoutSubviews` — тот приём из 18.10:
   таблица стала ниже (выехала клавиатура или выросло поле ввода) —
-  докручиваем к последнему сообщению. Без анимации, потому что
-  движение уже идёт вместе с клавиатурой.
+  докручиваем к последнему сообщению. Но только если человек и так был
+  внизу (`wasAtBottom`): если он читает старое, прыжок в конец ему
+  помешает. Без анимации, потому что движение уже идёт вместе с
+  клавиатурой.
 
 ## 18.12 Бытовая аналогия
 
@@ -1028,9 +1039,12 @@ final class ChatViewController: UIViewController {
 | 0,75 | 2 доставлено, `showTyping` | 2 | 1 (уже есть) |
 | 1,00 | отправлено 3 | 2 | 1 |
 | 1,25 | 3 доставлено, `showTyping` | 3 | 1 |
-| ~1,05–2,05 | ответ на 1, `receive` | 2 | 1 (не удаляется) |
+| 1,05–2,05 | ответ на 1, `receive` | на 1 меньше, чем было | 1 (не удаляется) |
 | … | ответ на 2 | 1 | 1 |
 | … | ответ на 3 | 0 | 0 (удалена) |
+
+Ответ на первое сообщение может прийти и чуть раньше строки «1,25». До
+нуля счётчик не опустится: второе сообщение уже доставлено.
 
 Индикатор всегда один, исчезает с последним ответом. Ответы могут
 прийти не по порядку: задержка случайная, и ответ на второе сообщение
@@ -1079,12 +1093,12 @@ extension ComposerView {
 - `view.keyboardLayoutGuide` (iOS 15+) — одно ограничение, и поле
   ввода едет за клавиатурой с её же анимацией, включая интерактивное
   закрытие.
-- `UITextView → UIScrollView`, не контрол: об изменениях сообщает
+- `UITextView : UIScrollView`, не контрол: об изменениях сообщает
   делегат, а не `addAction`. Растущее поле ввода: `sizeThatFits` +
   явная высота между 38 и 120 точками; прокрутка выключена, пока текст
   помещается, и включается на потолке.
-- `UITableViewCell → UIView` напрямую; своё содержимое — в
-  `contentView`. `UILayoutGuide → NSObject` — направляющая не view.
+- `UITableViewCell : UIView` напрямую; своё содержимое — в
+  `contentView`. `UILayoutGuide : NSObject` — направляющая не view.
 - Пузырь слева или справа — два ограничения, активно одно; сначала
   выключаем, потом включаем. Ширина ≤ 75% ячейки.
 - `DateFormatter` — один статический на все ячейки.

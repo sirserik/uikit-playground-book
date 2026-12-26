@@ -99,9 +99,9 @@ private func makeEntries() -> [GateEntry] {
             subtitle: "Выбор страны при первом запуске."
         ) { anchor in
             let picker = RegionPickerViewController(manifestId: "anatomy.demo",
-                                                    brandColor: .systemBlue) { [weak anchor] _ in
-                anchor?.dismiss(animated: true)
-                RegionStorage.shared.reset(for: "anatomy.demo")
+                                                    brandColor: .systemBlue) { [weak anchor] in
+    anchor?.dismiss(animated: true)
+    RegionStorage.shared.reset(for: "anatomy.demo")
             }
             Self.presentFullScreen(UINavigationController(rootViewController: picker), from: anchor)
         },
@@ -281,6 +281,14 @@ final class AboutViewController: UIViewController {
         versionLabel.addGestureRecognizer(
             UITapGestureRecognizer(target: self, action: #selector(versionLabelTapped)))
 
+        view.backgroundColor = .systemBackground
+        versionLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(versionLabel)
+        NSLayoutConstraint.activate([
+            versionLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            versionLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+        ])
+
         #if DEBUG
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             image: UIImage(systemName: "wrench.and.screwdriver"),
@@ -330,10 +338,10 @@ Release, которая уходит в App Store, кнопки не будет 
 UIKit): мы передаём только `image` и `primaryAction`. Записи вида
 `UIBarButtonItem(image: ..., ...) { ... }` (с замыканием в конце) не бывает —
 последний параметр здесь `UIAction?`, а не замыкание. Сам `UIBarButtonItem` —
-не view и не кнопка: `UIBarButtonItem → UIBarItem → NSObject`. Это описание
+не view и не кнопка: `UIBarButtonItem : UIBarItem : NSObject`. Это описание
 кнопки, которое лежит в `navigationItem` экрана, а навигационная панель уже
 сама рисует по нему настоящий view (глава 0, раздел 0.8). Поэтому у него нет
-`addSubview`, `frame` или `isHidden`.
+`addSubview` и `frame`; своё `isHidden` появилось у него только в iOS 16.
 
 **Упражнение 22.1.** Добавь в `AboutViewController` сброс счётчика тапов, если
 между тапами прошло больше 2 секунд: семь тапов должны быть **подряд**.
@@ -342,15 +350,16 @@ UIKit): мы передаём только `image` и `primaryAction`. Запи�
 ## 22.8 Анатомия UIKit: кто от кого наследуется
 
 Anatomy показывает гейты, а под ними — одни и те же «кирпичи» UIKit. Полезно
-один раз увидеть их родословную: многое в поведении объясняется тем, **кто
-родитель**. Полная карта классов — в главе 0; здесь — практическая проверка
-её утверждений на рантайме, тем же приёмом, что описан в разделе 0.10.
+один раз увидеть их родословную: поведение объекта во многом зависит от того, **от какого класса он
+наследуется**. (Не путай с `parent` из главы 20: там это контейнер, который
+держит экран.) Полная карта классов — в главе 0; здесь проверим её на
+рантайме, тем же приёмом, что в разделе 0.10.
 
 Цепочку предков можно не вспоминать, а спросить у рантайма Objective-C
 (глава 0, раздел 0.1):
 
 ```swift
-/// «Родословная» класса: сам класс → родитель → … → корень.
+/// «Родословная» класса: сам класс : родитель : … : корень.
 func superclassChain(of cls: AnyClass) -> String {
     var names = [NSStringFromClass(cls)]
     var current: AnyClass? = class_getSuperclass(cls)
@@ -358,7 +367,7 @@ func superclassChain(of cls: AnyClass) -> String {
         names.append(NSStringFromClass(next))
         current = class_getSuperclass(next)
     }
-    return names.joined(separator: " → ")
+    return names.joined(separator: " : ")
 }
 ```
 
@@ -370,19 +379,19 @@ func superclassChain(of cls: AnyClass) -> String {
 Результат в симуляторе iOS 26.5:
 
 ```
-UIApplication        → UIResponder → NSObject
-UIWindowScene        → UIScene → UIResponder → NSObject
-UIWindow             → UIView → UIResponder → NSObject
-UIViewController     → UIResponder → NSObject
-UINavigationController → UIViewController → UIResponder → NSObject
-UITableView          → UIScrollView → UIView → UIResponder → NSObject
-UICollectionView     → UIScrollView → UIView → UIResponder → NSObject
-UIButton             → UIControl → UIView → UIResponder → NSObject
-UIRefreshControl     → UIControl → UIView → UIResponder → NSObject
-UILabel              → UIView → UIResponder → NSObject
-UIStackView          → UIView → UIResponder → NSObject
-UIScreenEdgePanGestureRecognizer → UIPanGestureRecognizer → UIGestureRecognizer → NSObject
-CAGradientLayer      → CALayer → NSObject
+UIApplication        : UIResponder : NSObject
+UIWindowScene        : UIScene : UIResponder : NSObject
+UIWindow             : UIView : UIResponder : NSObject
+UIViewController     : UIResponder : NSObject
+UINavigationController : UIViewController : UIResponder : NSObject
+UITableView          : UIScrollView : UIView : UIResponder : NSObject
+UICollectionView     : UIScrollView : UIView : UIResponder : NSObject
+UIButton             : UIControl : UIView : UIResponder : NSObject
+UIRefreshControl     : UIControl : UIView : UIResponder : NSObject
+UILabel              : UIView : UIResponder : NSObject
+UIStackView          : UIView : UIResponder : NSObject
+UIScreenEdgePanGestureRecognizer : UIPanGestureRecognizer : UIGestureRecognizer : NSObject
+CAGradientLayer      : CALayer : NSObject
 ```
 
 Что из этого следует на практике.
@@ -485,9 +494,9 @@ private var lastTapDate = Date.distantPast
 **Упражнение 22.2.** В симуляторе iOS 26.5:
 
 ```
-UIAlertController → UIViewController → UIResponder → NSObject
-UISearchBar       → UIView → UIResponder → NSObject
-UITextField       → UIControl → UIView → UIResponder → NSObject
+UIAlertController : UIViewController : UIResponder : NSObject
+UISearchBar       : UIView : UIResponder : NSObject
+UITextField       : UIControl : UIView : UIResponder : NSObject
 ```
 
 `UIAlertController` — полноценный экран: его показывают через `present`,

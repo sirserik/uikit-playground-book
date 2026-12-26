@@ -47,12 +47,12 @@ Guidelines (дальше «Guidelines»), пункт **5.1.1(v) Account Sign-In*
 
 ## 40.2 Кнопка в Profile
 
-В главе 19 мы описывали экран настроек массивом секций. Добавляем
-секцию с двумя кнопками:
+В главе 19 такая секция уже есть, но удаление там демонстрационное: метод
+`confirmDelete()` чистит только телефон. Кнопки оставляем как были:
 
 ```swift
-Section(title: nil, footer: nil, rows: [
-    .button(title: "Выйти из аккаунта", isDestructive: false) { [weak self] in
+SettingsSection(title: nil, footer: nil, rows: [
+    .button(title: "Выйти", isDestructive: false) { [weak self] in
         self?.logout()
     },
     .button(title: "Удалить аккаунт", isDestructive: true) { [weak self] in
@@ -61,9 +61,12 @@ Section(title: nil, footer: nil, rows: [
 ]),
 ```
 
-`Row.button` и `Section` — из раздела 19.1: строка-кнопка с заголовком,
-флагом «разрушительное действие» (красный текст) и замыканием.
-`[weak self]` нужен, потому что массив секций хранит контроллер
+Сноску «Удаление здесь демонстрационное» убираем, а тело
+`confirmDelete()` заменим в разделе 40.3.
+
+`SettingsRow.button` и `SettingsSection` — из раздела 19.1: строка-кнопка с
+заголовком, флагом «разрушительное действие» (красный текст) и замыканием.
+`[weak self]` нужен, потому что контроллер хранит массив секций
 (`self.sections`), а замыкания лежат внутри этого массива. Без `weak`
 контроллер держал бы замыкание, а замыкание — контроллер: цикл
 сильных ссылок, и экран никогда не освободился бы из памяти.
@@ -104,7 +107,9 @@ enum AccountAPI {
         guard let http = response as? HTTPURLResponse else { throw APIError.server(0) }
 
         switch http.statusCode {
-        case 200, 202:
+        case 200, 202, 204:
+            // Пустой ответ — тоже успех: аккаунт удалён, даты нет
+            guard !data.isEmpty else { return DeletionReceipt(purgeDate: nil) }
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             return try decoder.decode(DeletionReceipt.self, from: data)
@@ -124,9 +129,11 @@ enum AccountAPI {
   запроса: иначе злоумышленник мог бы подставить чужой.
 - Ответ `200 OK` — удалено сразу. `202 Accepted` («принято к
   исполнению») — сервер поставил удаление в очередь; в теле он
-  возвращает дату, когда данные будут стёрты окончательно.
+  возвращает дату, когда данные будут стёрты окончательно. `204 No Content` —
+  удалено, тела нет. Разбирать пустое тело нельзя: `decode` бросит ошибку, и
+  мы скажем «не получилось», хотя аккаунта уже нет.
 - `nonisolated struct DeletionReceipt` — в нашем проекте весь код по
-  умолчанию на главном акторе (введение, раздел 0.1).
+  умолчанию на главном акторе (введение, раздел В.1).
   Модель, которую декодируют из JSON, помечаем `nonisolated`, чтобы
   её можно было спокойно передавать между потоками.
 - `dateDecodingStrategy = .iso8601` — сервер присылает дату строкой вида
@@ -138,6 +145,8 @@ enum AccountAPI {
 Локальная очистка — отдельной функцией:
 
 ```swift
+import WidgetKit
+
 enum LocalData {
     static func wipe() {
         // 1. Токен из Keychain (глава 8)
@@ -148,11 +157,18 @@ enum LocalData {
             UserDefaults.standard.removePersistentDomain(forName: bundleID)
         }
 
-        // 3. Файлы пользователя: Documents и Caches
+        // 3. Общие данные с виджетом (глава 42)
+        let group = "group.kz.example.playground"
+        UserDefaults(suiteName: group)?.removePersistentDomain(forName: group)
+        WidgetCenter.shared.reloadAllTimelines()
+
+        // 4. Файлы пользователя
         let fm = FileManager.default
         let folders = [
             fm.urls(for: .documentDirectory, in: .userDomainMask).first,
             fm.urls(for: .cachesDirectory, in: .userDomainMask).first,
+            fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            fm.temporaryDirectory,
         ].compactMap { $0 }
 
         for folder in folders {
@@ -171,11 +187,16 @@ enum LocalData {
 - `removePersistentDomain(forName:)` — удаляет **все** ключи
   `UserDefaults.standard` этого приложения разом. Домен (*domain*) здесь —
   «раздел» настроек; у приложения он называется по bundle ID.
+- Общие данные с виджетом забывают чаще всего. Не стереть их — и на
+  главном экране останутся задачи удалённого человека. Если виджета в
+  приложении нет, эти три строки и `import WidgetKit` не нужны.
 - Папки мы не удаляем, а **очищаем**: `Documents` и `Caches` — системные
   папки песочницы, их содержимое можно удалять, а саму папку лучше
   оставить.
 
-Теперь сам контроллер:
+Теперь сам контроллер. Ниже он целиком, чтобы было видно связь методов. В
+проекте перенеси их в `ProfileViewController` из главы 19, а старый
+`confirmDelete()` замени этим:
 
 ```swift
 final class ProfileViewController: UIViewController {
@@ -210,17 +231,27 @@ final class ProfileViewController: UIViewController {
         spinner.startAnimating()
         view.isUserInteractionEnabled = false
 
+        let onDeleted = onAccountDeleted      // понадобится, даже если экран закроют
         Task { [weak self] in
             do {
                 let receipt = try await AccountAPI.deleteAccount(token: token)
                 LocalData.wipe()
                 spinner.removeFromSuperview()
+                guard let self, self.view.window != nil else {
+                    onDeleted?()              // экрана уже нет — сразу на вход
+                    return
+                }
+                self.view.isUserInteractionEnabled = true
+                self.showDone(receipt: receipt)
+            } catch APIError.unauthorized {
+                spinner.removeFromSuperview()
                 self?.view.isUserInteractionEnabled = true
-                self?.showDone(receipt: receipt)
+                self?.showError("Вход устарел. Войди заново и повтори удаление.")
             } catch {
                 spinner.removeFromSuperview()
                 self?.view.isUserInteractionEnabled = true
-                self?.showError()
+                self?.showError(
+                    "Проверь интернет и попробуй ещё раз. Данные на устройстве мы не трогали.")
             }
         }
     }
@@ -238,10 +269,10 @@ final class ProfileViewController: UIViewController {
         present(alert, animated: true)
     }
 
-    private func showError() {
+    private func showError(_ message: String) {
         let alert = UIAlertController(
             title: "Не получилось удалить аккаунт",
-            message: "Проверь интернет и попробуй ещё раз. Данные на устройстве мы не трогали.",
+            message: message,
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "OK", style: .cancel))
@@ -278,12 +309,16 @@ final class ProfileViewController: UIViewController {
   режиме на главном акторе, поэтому код внутри `Task` тоже выполняется
   на главном потоке, и трогать `view` после `await` безопасно.
 - `[weak self]` в `Task` — если пользователь закроет экран, пока идёт
-  запрос, контроллер не будет удерживаться до конца запроса.
+  запрос, контроллер не будет удерживаться до конца запроса. Но сам запрос
+  при этом **не** отменится, и аккаунт удалится. Поэтому `onDeleted` мы
+  запомнили заранее: перейти на вход нужно в любом случае.
+- Ошибка `unauthorized` показана отдельно: интернет ни при чём, повтор не
+  поможет, нужен новый вход.
 - **Порядок важен:** сначала сервер, потом устройство. Если запрос
-  упал, мы **не** стираем локальные данные и показываем ошибку. С
-  `try? await API.deleteAccount()` и сразу очисткой при отсутствии
-  сети человек думал бы, что аккаунт
-  удалён, хотя на сервере всё осталось.
+  упал, мы **не** стираем локальные данные и показываем ошибку. Так делать
+  нельзя: `_ = try? await AccountAPI.deleteAccount(token: token)` и следом
+  `LocalData.wipe()`. `try?` проглотит ошибку сети, телефон очистится, и
+  человек решит, что аккаунт удалён. А на сервере всё осталось.
 - `showDone` различает два исхода: удалено сразу или поставлено в
   очередь с датой. Это требование страницы Apple: сказать, сколько
   займёт удаление.
@@ -493,8 +528,8 @@ extension ProfileViewController {
 - `AppStore.showManageSubscriptions(in:)` — системный лист управления
   подписками прямо поверх приложения. Ему нужна сцена окна
   (`UIWindowScene`), берём её у `view.window`. Сцена — это не view:
-  `UIWindowScene → UIScene → UIResponder`, она владеет окнами
-  (`windows`) и экраном (`screen`), а окно `UIWindow → UIView` знает свою
+  `UIWindowScene : UIScene : UIResponder`, она владеет окнами
+  (`windows`) и экраном (`screen`), а окно `UIWindow : UIView` знает свою
   сцену через `windowScene` (глава 0, раздел 0.7). Пока view не в окне,
   `view.window` — `nil`, и `guard` просто выйдет.
 - Если лист показать не удалось, открываем ссылку
@@ -549,7 +584,8 @@ Apple по дизайну интерфейсов)
       перестаёт работать сразу.
 - [ ] Нет сети → ошибка, локальные данные на месте.
 - [ ] После успеха: токен в Keychain удалён, `UserDefaults` пуст,
-      `Documents` и `Caches` пусты, приложение на экране входа.
+      `Documents` и `Caches` пусты, на виджете нет старых задач,
+      приложение на экране входа.
 - [ ] Повторный вход удалённым аккаунтом → понятное сообщение (или
       экран восстановления из 40.6).
 - [ ] Для входа через Apple: после удаления приложение пропало из
@@ -577,10 +613,10 @@ Guidelines **5.1.1(i)** требует, чтобы политика конфид
 **40.3.** Кнопка «Повторить»:
 
 ```swift
-private func showError() {
+private func showError(_ message: String) {
     let alert = UIAlertController(
         title: "Не получилось удалить аккаунт",
-        message: "Проверь интернет и попробуй ещё раз. Данные на устройстве мы не трогали.",
+        message: message,
         preferredStyle: .alert
     )
     alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))

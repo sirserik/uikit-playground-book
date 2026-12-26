@@ -30,7 +30,7 @@ iOS 26.5 оно отдаёт `.formSheet`, и сравнение
 `modalPresentationStyle == .automatic` даёт `false`.
 
 Показом управляет отдельный объект — **presentation controller**
-(`UIPresentationController → NSObject`). Это не view и не view
+(`UIPresentationController : NSObject`). Это не view и не view
 controller: у него нет своей рамки и жизненного цикла появления, он
 решает, куда поставить показанный экран, что сделать с нижним,
 затемнять ли фон. UIKit создаёт его сам под выбранный стиль;
@@ -63,7 +63,7 @@ present(nav, animated: true)
 ```
 
 `sheetPresentationController` (iOS 15+) — объект, который управляет
-листом (`UISheetPresentationController → UIPresentationController`, не
+листом (`UISheetPresentationController : UIPresentationController`, не
 view). По документации он есть у экрана со стилем показа `.pageSheet`
 или `.formSheet`, а стиль по умолчанию `.automatic` разворачивается в
 один из них, поэтому ничего дополнительно выставлять не нужно: у
@@ -166,8 +166,7 @@ final class NoteEditorViewController: UIViewController,
             self?.dismiss(animated: true)
         })
         alert.addAction(UIAlertAction(title: "Продолжить редактирование", style: .cancel))
-        alert.popoverPresentationController?.sourceView = view
-        alert.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: 0, width: 1, height: 1)
+        alert.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
         present(alert, animated: true)
     }
 }
@@ -178,7 +177,10 @@ final class NoteEditorViewController: UIViewController,
 интерактивное закрытие. Мы включаем его, только пока есть изменения
 (`didSet` у `hasChanges`). Лист при попытке свайпа упруго вернётся на
 место, а UIKit вызовет `presentationControllerDidAttemptToDismiss` —
-тут мы спрашиваем, что делать. В параметре метода приходит тот самый
+тут мы спрашиваем, что делать. Вопрос привязан к левой кнопке панели
+(«Отмена» редактора). В iOS 26 он появится облачком у неё, а пункта
+«Продолжить редактирование» в облачке не будет: чтобы продолжить,
+тапают мимо. В параметре метода приходит тот самый
 `UIPresentationController`, который управляет показом (см. начало
 главы).
 
@@ -409,8 +411,8 @@ present(alert, animated: true)
 избавляет от раздумий «а тут можно?».
 
 Если одна из кнопок — ожидаемый ответ, выдели её:
-`alert.preferredAction = someAction`. Её подпись станет жирной (если
-есть кнопка «Отмена», выделение переедет с неё), и она сработает по
+`alert.preferredAction = someAction`. Она станет заметнее: до iOS 26 — жирная
+подпись, в iOS 26 — кнопка, залитая цветом. И она сработает по
 клавише Return на подключённой клавиатуре. Два условия из
 документации: действие должно быть уже добавлено через `addAction`
 (назначить его раньше — ошибка программиста), и работает это только
@@ -439,18 +441,19 @@ sheet.popoverPresentationController?.sourceRect = moreButton.bounds
 present(sheet, animated: true)
 ```
 
-На iPhone action sheet выезжает снизу, «Отмена» — отдельной кнопкой
-в самом низу. На iPad он показывается **поповером** рядом с кнопкой,
+На iPhone до iOS 26 action sheet выезжает снизу, «Отмена» — отдельной
+кнопкой в самом низу. В iOS 26 иначе (мы сняли на симуляторе): с заданным
+источником меню появляется облачком у этой кнопки, без «Отмены»; без
+источника — карточкой посередине экрана. На iPad он показывается **поповером** рядом с кнопкой,
 а кнопки «Отмена» там нет вовсе: чтобы отменить, тапают мимо облачка.
 
 Две строки с `popoverPresentationController` на iPad **обязательны**:
 без источника показ action sheet падает. Почему: у `UIAlertController`
 со стилем `.actionSheet` стиль показа — `.popover` (так читается
 `modalPresentationStyle` на iOS 26.5), а поповеру нужно знать, откуда
-расти. На iPhone свойство тоже **не** `nil` — объект есть, просто в
-компактной ширине поповер адаптируется в лист снизу, и источник ему не
-нужен; строки безвредны. Так что пиши их всегда, даже если пока
-тестируешь только на iPhone.
+расти. На iPhone свойство тоже **не** `nil`: до iOS 26 источник там ни на
+что не влиял, а теперь от него зависит, где появится меню. Так что пиши
+эти строки всегда и указывай ту кнопку, по которой нажали.
 
 ## 28.8 Alert с UITextField
 
@@ -568,7 +571,14 @@ final class ConfirmViewController: UIViewController {
 }
 ```
 
-Показ: `present(ConfirmViewController(), animated: true)`.
+Показывает его тот экран, где нажали кнопку. Он же говорит, что делать
+после подтверждения (`addBonus` — твой метод):
+
+```swift
+let confirm = ConfirmViewController()
+confirm.onConfirm = { [weak self] in self?.addBonus() }
+present(confirm, animated: true)
+```
 
 Разбор:
 
@@ -655,7 +665,7 @@ extension UIViewController {
 Баннер выезжает сверху, три секунды висит и уезжает обратно.
 
 - Баннер добавляется в **окно** (`view.window`, а окно — тоже view,
-  `UIWindow → UIView`), а не в экран: новый subview ложится поверх всего,
+  `UIWindow : UIView`), а не в экран: новый subview ложится поверх всего,
   что в окне сейчас, — навигационной панели, вкладок и уже показанных
   модальных экранов. Экран, который покажут модально **после**, лягет
   уже над баннером.
@@ -719,15 +729,16 @@ extension UIViewController {
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         hud.addSubview(stack)
-        view.addSubview(hud)
+        guard let host = view.window else { return }   // в окно, а не в view
+        host.addSubview(hud)
 
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: hud.topAnchor, constant: 24),
             stack.bottomAnchor.constraint(equalTo: hud.bottomAnchor, constant: -24),
             stack.leadingAnchor.constraint(equalTo: hud.leadingAnchor, constant: 32),
             stack.trailingAnchor.constraint(equalTo: hud.trailingAnchor, constant: -32),
-            hud.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            hud.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            hud.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+            hud.centerYAnchor.constraint(equalTo: host.centerYAnchor),
         ])
 
         hud.alpha = 0
@@ -741,6 +752,9 @@ extension UIViewController {
     }
 }
 ```
+
+Почему в окно: у `UITableViewController` `view` — это сама таблица, и HUD
+уехал бы вместе со строками. Окно не прокручивается.
 
 Хронология на числах: 0,2 с проявление, около 1 с HUD виден
 полностью, в 1,2 с начинается исчезновение, к 1,5 с его уже нет.
@@ -893,9 +907,8 @@ false`. Поэтому нижний экран остаётся в иерарх�
 131 точку, с запасом — на −(131 + 20) = −151; ровно это и считает
 формула `-(banner.frame.maxY + 20)`.
 
-**28.2.** Пользователь увидит стандартный модальный показ, как будто
-никакого делегата нет (при `.custom` — просто появление без твоей
-анимации). `transitioningDelegate` — слабая ссылка, созданный объект
+**28.2.** Пользователь увидит стандартный выезд снизу, как будто никакого
+делегата нет. `transitioningDelegate` — слабая ссылка, созданный объект
 тут же освобождается, и к моменту показа свойство уже `nil`.
 Компилятор это видит: Swift 6 выдаёт на такую строку предупреждение
 «weak reference will always be nil because the referenced object is
@@ -906,7 +919,7 @@ deallocated here» (проверено сборкой с `-swift-version 6`). Н
 ## Что мы выучили
 
 - **Показом управляет presentation controller** (`UIPresentationController
-  → NSObject`) — не view и не view controller; `dismiss` у показанного
+  : NSObject`) — не view и не view controller; `dismiss` у показанного
   экрана UIKit пересылает показывающему.
 - **Стиль по умолчанию `.automatic`** разворачивается в `.formSheet`
   (iOS 18+) или `.pageSheet` (iOS 13–17); свойство читается уже
@@ -929,8 +942,7 @@ deallocated here» (проверено сборкой с `-swift-version 6`). Н
 - **Алерт**: одна `.cancel`, она слева при двух кнопках и внизу при
   трёх и больше; `preferredAction` — только после `addAction` и только
   для `.alert`; action sheet показывается стилем `.popover` и на iPad
-  требует `sourceView` (на iPhone `popoverPresentationController` тоже
-  не `nil`).
+  требует `sourceView`; в iOS 26 источник важен и на iPhone.
 - **Своё окно** — отдельный экран `.overFullScreen` + `.crossDissolve`
   с `accessibilityViewIsModal`.
 - **Баннер и HUD** — в окно или экран, прячем на реально посчитанное

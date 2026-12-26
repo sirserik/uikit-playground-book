@@ -19,7 +19,7 @@
 новую карточку сверху, `pop` снимает верхнюю, и снова видна
 предыдущая. Видна всегда только верхняя.
 
-**Навигационная панель** (navigation bar, класс `UINavigationBar →
+**Навигационная панель** (navigation bar, класс `UINavigationBar :
 UIView`) — полоса сверху с заголовком и кнопками. Она одна на весь
 контроллер навигации.
 
@@ -30,8 +30,8 @@ UIView`) — полоса сверху с заголовком и кнопкам
 сама ничего не хранит — она показывает табличку того экрана, который
 сейчас сверху стопки, а кнопку «назад» берёт у таблички предыдущего.
 Поэтому кнопки экрана настраивают через его `navigationItem`, а не
-через панель напрямую. Сами кнопки в табличке — `UIBarButtonItem →
-UIBarItem → NSObject`: тоже не view, поэтому у них нет `frame`,
+через панель напрямую. Сами кнопки в табличке — `UIBarButtonItem :
+UIBarItem : NSObject`: тоже не view, поэтому у них нет `frame`,
 `addSubview` и `addGestureRecognizer`; панель по описанию сама рисует
 для них настоящие кнопки. Лестница классов — глава 0, разделы 0.6 и 0.8.
 
@@ -129,9 +129,9 @@ func updateUnreadBadge(unread: Int) {
 
 `badgeValue` — строка (`String?`). Обычно число, но можно и короткий
 текст вроде «new». `nil` убирает бейдж (это и значение по умолчанию).
-Сам `tabBarItem` — объект `UITabBarItem → UIBarItem → NSObject`, такое
+Сам `tabBarItem` — объект `UITabBarItem : UIBarItem : NSObject`, такое
 же свойство view controller'а, как `navigationItem`: не view, а
-описание вкладки, которое панель `UITabBar → UIView` рисует.
+описание вкладки, которое панель `UITabBar : UIView` рисует.
 
 Почему `navigationController?.tabBarItem`: `UITabBarController` берёт
 иконку и бейдж у экрана, который **непосредственно** лежит во
@@ -377,7 +377,7 @@ final class EditorViewController: UIViewController {
 ```
 
 `leftBarButtonItem` — кнопка в левом слоте таблички экрана. Напомню,
-что `UIBarButtonItem` — не view (`UIBarItem → NSObject`): это описание
+что `UIBarButtonItem` — не view (`UIBarItem : NSObject`): это описание
 кнопки, и настоящую view для неё панель создаёт сама, поэтому
 `accessibilityLabel` мы ставим на сам item. Иконка `xmark`
 («крестик») — системный символ SF Symbols. У кнопки-картинки нет
@@ -425,6 +425,10 @@ navigationController?.navigationBar.standardAppearance = appearance
 документации, игнорирует; нажатие на кнопку «назад» всегда означает
 системный pop, своих `target`/`action` от неё не жди.
 
+Подписи видны на iOS 15–18. На iOS 26 панель по умолчанию рисует «назад»
+одной стрелкой в стеклянном кружке, как `.minimal`. Подпись всё равно
+задавай: она нужна на старых системах.
+
 `setBackIndicatorImage(_:transitionMaskImage:)` меняет саму стрелку.
 Вторая картинка — маска, по которой текст кнопки «уезжает» под
 стрелку во время анимации перехода; чаще всего передают ту же
@@ -468,6 +472,10 @@ final class AppNavigationController: UINavigationController,
 для настройки зависимостей между жестами (`require(toFail:)`); подмена
 делегата — распространённый приём, который работает много лет, но
 документацией не обещан. Где можно, оставляй системную кнопку.
+На iOS 26 есть и второй жест возврата,
+`interactiveContentPopGestureRecognizer`: свайп вправо по любому месту
+экрана, а не только от края. Если у тебя свой горизонтальный жест, свяжи
+их под `if #available(iOS 26.0, *)` через `require(toFail:)`.
 Подробнее о делегатах жестов — глава 29.
 
 ## 26.6 Modal vs push — когда какой
@@ -791,7 +799,7 @@ iOS 15 это касалось только панелей с большими �
 ## Что мы выучили
 
 - **`UINavigationController`** — стопка экранов; у каждого экрана своя
-  табличка `navigationItem` (`UINavigationItem → NSObject`, свойство view
+  табличка `navigationItem` (`UINavigationItem : NSObject`, свойство view
   controller'а); `UIBarButtonItem` и `UITabBarItem` — `UIBarItem`, не
   view: панель рисует их сама.
 - **Large titles** — `prefersLargeTitles` один раз на всю стопку,

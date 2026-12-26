@@ -300,6 +300,11 @@ for horizontal axis only».
 Чтобы интерфейс не возился с этим зоопарком, делаем один сервис с
 одним методом:
 
+`PermissionService` — не экран и не view: его никто не показывает и не
+кладёт в окно. Это один объект на всё приложение (`shared`). Он
+создаётся при первом обращении и живёт до конца работы. Экран primer'а
+им не владеет, он только вызывает `PermissionService.shared.request(...)`.
+
 ```swift
 final class PermissionService: NSObject {
 
@@ -413,9 +418,11 @@ extension PermissionService: CLLocationManagerDelegate {
 ```
 
 - `nonisolated` — протокол `CLLocationManagerDelegate` объявлен в
-  Objective-C и ничего не знает о главном акторе. Метод, который его
-  реализует, должен быть неизолированным, иначе Swift 6 не примет
-  соответствие протоколу.
+  Objective-C и ничего не знает о главном акторе. В обычном
+  Swift 6 метод главного актора такому требованию не подходит, и
+  компилятор выдаёт ошибку. С настройками нашего проекта собралось бы и
+  без `nonisolated`; мы пишем его явно, чтобы код собирался при любых
+  настройках.
 - `MainActor.assumeIsolated { ... }` — CoreLocation вызывает методы
   делегата в том потоке, где был создан менеджер. Мы создали его на
   главном потоке, значит, и вызов будет на главном. `assumeIsolated`
@@ -650,8 +657,9 @@ Xcode 26 эти ключи редактируются на вкладке **Info
   требуется**. Для «вставить фото в заметку» или «выбрать аватар» это
   лучший выбор: ни primer'а, ни alert'а, ни строки в Info.plist.
 - **`CLLocationButton`** из CoreLocationUI (iOS 15+) — системная
-  кнопка «поделиться геолокацией». Нажатие даёт разовый доступ к
-  местоположению без alert'а. Подходит для «найти магазины рядом».
+  кнопка «поделиться геолокацией». При первом нажатии iOS спросит
+  подтверждение, дальше каждое нажатие даёт разовый доступ к
+  местоположению уже без вопросов. Подходит для «найти магазины рядом».
 - **Точная и примерная геолокация.** С iOS 14 человек может дать
   доступ только к **примерному** местоположению (с точностью до
   нескольких километров). Для погоды этого хватает; проверить, что
@@ -909,13 +917,24 @@ final class PermissionPrimerViewController: UIViewController {
         continueButton.configuration = config
         continueButton.addTarget(self, action: #selector(continueTapped), for: .touchUpInside)
 
-        [stack, continueButton].forEach {
+        // Текст кладём в прокрутку: при крупном шрифте он не влезет на экран.
+        let scroll = UIScrollView()
+        scroll.addSubview(stack)
+        [scroll, continueButton].forEach(view.addSubview)
+        [scroll, stack, continueButton].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview($0)
         }
+        let content = scroll.contentLayoutGuide
         let margins = view.layoutMarginsGuide
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 48),
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: continueButton.topAnchor, constant: -16),
+
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 48),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
             stack.leadingAnchor.constraint(equalTo: margins.leadingAnchor, constant: 8),
             stack.trailingAnchor.constraint(equalTo: margins.trailingAnchor, constant: -8),
 

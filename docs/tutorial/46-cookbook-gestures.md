@@ -21,7 +21,7 @@
 «цель — действие» (`target` + `action`, метод с пометкой `@objc`);
 `addAction(UIAction)` у него нет — это не `UIControl`.
 
-Кто он такой. `UIGestureRecognizer → NSObject`: не view и не
+Кто он такой. `UIGestureRecognizer : NSObject`: не view и не
 responder. У него нет `frame`, его нельзя добавить через `addSubview`,
 и в responder chain он не участвует (так пишет документация) — он
 стоит **рядом** с цепочкой и получает касания, прошедшие hit-testing в
@@ -111,7 +111,10 @@ final class PhotoViewController: UIViewController, UIContextMenuInteractionDeleg
 - `attributes: .destructive` — красный пункт.
 
 В таблице и коллекции взаимодействие подключать не нужно — у их
-делегатов есть готовый метод:
+делегатов есть готовый метод. Слово `override` здесь потому, что экран —
+наследник `UITableViewController`. Если твой экран — обычный
+`UIViewController`, который сам стал делегатом таблицы, пиши без
+`override`:
 
 ```swift
 override func tableView(_ tableView: UITableView,
@@ -416,7 +419,7 @@ photoView.addGestureRecognizer(singleTap)
 photoView.addGestureRecognizer(doubleTap)
 ```
 
-Без последней настройки двойной тап вызовет **оба** действия: первое
+Без строки `singleTap.require(toFail: doubleTap)` двойной тап вызовет **оба** действия: первое
 касание распознаётся как одинарный тап (интерфейс скроется), а второе
 — как двойной (фото увеличится).
 
@@ -441,7 +444,7 @@ photoView.addGestureRecognizer(doubleTap)
         startRecording()
     case .ended:
         stopRecording(send: true)
-    case .cancelled, .failed:
+    case .cancelled:             // .failed сюда не приходит
         stopRecording(send: false)
     default:
         break
@@ -615,7 +618,7 @@ edgePan.edges = .right
 view.addGestureRecognizer(edgePan)
 ```
 
-`UIScreenEdgePanGestureRecognizer → UIPanGestureRecognizer`: это pan,
+`UIScreenEdgePanGestureRecognizer : UIPanGestureRecognizer`: это pan,
 который начинается только у указанного края экрана (здесь правого),
 учитывает только первое касание и отдаёт те же `translation(in:)` и
 `velocity(in:)`. Удобно для выдвижного бокового меню. Обработчик —
@@ -638,7 +641,9 @@ gestures can be recognized simultaneously»: первый распознавши
 горизонтальный pan на ячейке вертикального списка. Список прокручивается
 вертикальным pan'ом, твоя ячейка должна уезжать вбок. Разрешим своему
 жесту начаться, только если движение **больше горизонтальное, чем
-вертикальное**:
+вертикальное**. Жест добавлен к самой ячейке (`addGestureRecognizer(pan)` в
+её `init`), а не к `contentView`: UIKit спрашивает тот view, на котором
+висит жест.
 
 ```swift
 extension SwipeCell {
@@ -657,7 +662,7 @@ extension SwipeCell {
 
 Обрати внимание: метод объявлен с `override`. У `UIView` уже есть свой
 `gestureRecognizerShouldBegin(_:)` (по умолчанию возвращает `true`), и
-ячейка — это view (`UITableViewCell → UIView`). Для жестов, которые
+ячейка — это view (`UITableViewCell : UIView`). Для жестов, которые
 привязаны к самой ячейке, UIKit спросит именно этот метод в момент,
 когда распознаватель ещё в `.possible` и готов перейти в `.began`;
 `false` переводит его в `.failed`. Так, по документации, `UISlider`
@@ -675,8 +680,12 @@ final class StickerViewController: UIViewController, UIGestureRecognizerDelegate
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        pinch.delegate = self
-        rotation.delegate = self
+        pinch.addTarget(self, action: #selector(handlePinch))
+        rotation.addTarget(self, action: #selector(handleRotation))
+        for gesture in [pinch, rotation] {
+            gesture.delegate = self
+            view.addGestureRecognizer(gesture)
+        }
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -684,6 +693,9 @@ final class StickerViewController: UIViewController, UIGestureRecognizerDelegate
         (gestureRecognizer === pinch && other === rotation)
             || (gestureRecognizer === rotation && other === pinch)
     }
+
+    @objc private func handlePinch() { /* меняем размер стикера */ }
+    @objc private func handleRotation() { /* поворачиваем стикер */ }
 }
 ```
 
@@ -807,7 +819,7 @@ return abs(velocity.x) > 2 * abs(velocity.y)
 
 ## Что мы выучили
 
-- **Распознаватель жестов** — `UIGestureRecognizer → NSObject`: не view
+- **Распознаватель жестов** — `UIGestureRecognizer : NSObject`: не view
   и не responder, привязан ровно к одной view (`gesture.view`), получает
   её касания раньше неё; дискретные жесты (тап, свайп) срабатывают
   один раз, непрерывные (pan, pinch, long press) проходят `.began →
@@ -831,7 +843,7 @@ return abs(velocity.x) > 2 * abs(velocity.y)
   одновременность только для нужной пары, очерёдность через
   `require(toFail:)`; в iOS 26 — зависимость от
   `interactiveContentPopGestureRecognizer`. Системный свайп назад —
-  `UIScreenEdgePanGestureRecognizer → UIPanGestureRecognizer`.
+  `UIScreenEdgePanGestureRecognizer : UIPanGestureRecognizer`.
 - **Жест в ячейке** — добавляем в `init` ячейки, а не в
   `cellForRowAt`; `cancelsTouchesInView` решает, выделится ли строка.
 

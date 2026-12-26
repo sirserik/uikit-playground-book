@@ -1,7 +1,9 @@
 # Глава 0. Карта UIKit — кто от кого наследуется и что это даёт
 
-Эта глава короткая, и её задача одна: чтобы в любой следующей главе ты
-понимал, почему код написан именно так. Почему кнопке можно сказать
+В уроках «Старта» ты собрал экран и увидел главное: класс умеет то, что
+умеют его предки, а вложенность через `addSubview` — совсем другая
+иерархия (урок 2). Здесь — полная карта классов. Её задача: чтобы в любой
+следующей главе ты понимал, почему код написан именно так. Почему кнопке можно сказать
 `addAction`, а лейблу — нет. Почему `UIBarButtonItem` нельзя положить на
 экран через `addSubview`. Почему у экрана (`UIViewController`) нет
 `frame`, а у его `view` — есть. Почему таблица умеет `contentOffset`,
@@ -12,7 +14,7 @@
 ступеней:
 
 ```
-NSObject                  ← любой объект: его можно сравнить и напечатать
+NSObject                  ← общий предок классов UIKit
  └─ UIResponder           ← умеет получать события (касания, клавиатуру)
      └─ UIView            ← прямоугольник на экране: frame, subviews, слой
          └─ UIControl     ← прямоугольник, который умеет «нажаться»
@@ -32,18 +34,25 @@ NSObject                  ← любой объект: его можно сра�
 
 ## 0.1 Карта
 
-Стрелка `A → B` ведёт от родителя к наследнику: «B наследует A».
+Читай сверху вниз: класс, сдвинутый вправо, **наследует** тот, под
+которым висит. Это карта наследования («кем является»), а не
+вложенности («где лежит»). Знак `▸` — «и ещё один уровень вниз»: `A ▸ B`
+значит «B наследует A».
+
+В тексте книги цепочки пишем в обратную сторону, от класса к его
+предкам, и ставим двоеточие, как в Swift: `UIButton : UIControl : UIView`
+читается «`UIButton` наследует `UIControl`, тот — `UIView`».
 
 ```
 NSObject
 ├── UIResponder                  получает события
 │   ├── UIApplication            приложение, один на процесс
-│   ├── UIScene → UIWindowScene  сцена: один экземпляр интерфейса
+│   ├── UIScene ▸ UIWindowScene  сцена: один экземпляр интерфейса
 │   ├── UIViewController         экран (не view!)
 │   │   ├── UINavigationController, UITabBarController
 │   │   ├── UIPageViewController, UISplitViewController
 │   │   ├── UIAlertController, UIActivityViewController
-│   │   ├── UINavigationController → UIImagePickerController
+│   │   ├── UINavigationController ▸ UIImagePickerController
 │   │   └── UITableViewController, UICollectionViewController
 │   └── UIView                   прямоугольник на экране
 │       ├── UIWindow             окно — тоже view
@@ -51,7 +60,7 @@ NSObject
 │       ├── UIActivityIndicatorView, UIProgressView, UIPickerView
 │       ├── UISearchBar, UINavigationBar, UITabBar, UIToolbar
 │       ├── UITableViewCell
-│       ├── UICollectionReusableView → UICollectionViewCell
+│       ├── UICollectionReusableView ▸ UICollectionViewCell
 │       ├── UIScrollView
 │       │   ├── UITableView
 │       │   ├── UICollectionView
@@ -60,27 +69,28 @@ NSObject
 │           ├── UIButton, UISwitch, UISlider, UIStepper
 │           ├── UISegmentedControl, UIPageControl
 │           ├── UIDatePicker, UIColorWell, UIRefreshControl
-│           └── UITextField → UISearchTextField
+│           └── UITextField ▸ UISearchTextField
 │
-├── UIBarItem → UIBarButtonItem, UITabBarItem     описание кнопки панели
+├── UIBarItem ▸ UIBarButtonItem, UITabBarItem     описание кнопки панели
 ├── UINavigationItem                              как экран виден в панели
-├── UIGestureRecognizer → UITap…, UIPan…, UIPinch…, UILongPress…
-├── UIPresentationController → UISheet…, UIPopover…
-├── UIMenuElement → UIAction, UIMenu
-├── UIFeedbackGenerator → UIImpact…, UINotification…, UISelection…
-├── UICollectionViewLayout → …FlowLayout, …CompositionalLayout
+├── UIGestureRecognizer ▸ UITap…, UIPan…, UIPinch…, UILongPress…
+├── UIPresentationController ▸ UISheet…, UIPopover…
+├── UIMenuElement ▸ UIAction, UIMenu
+├── UIFeedbackGenerator ▸ UIImpact…, UINotification…, UISelection…
+├── UICollectionViewLayout ▸ …FlowLayout, …CompositionalLayout
 ├── NSLayoutConstraint, UILayoutGuide
 ├── UIColor, UIFont, UIImage, UIBezierPath
 ├── UITraitCollection, UIScreen, UIDevice, UISceneSession
-├── CALayer → CAGradientLayer, CAShapeLayer, CATextLayer
-└── CAAnimation → CABasicAnimation, CAKeyframeAnimation, CATransition
+├── CALayer ▸ CAGradientLayer, CAShapeLayer, CATextLayer
+└── CAAnimation ▸ CATransition
+    └── CAPropertyAnimation ▸ CABasicAnimation, CAKeyframeAnimation
 ```
 
 Карта делится пополам. **Верхняя половина** — всё, что растёт из
 `UIResponder`: оно получает события, а ниже `UIView` ещё и видно на
 экране. **Нижняя половина** — объекты, которые наследуют `NSObject`
-напрямую. Они нужны интерфейсу, но **не view**: у них нет `frame`, их
-нельзя `addSubview`, они не ловят касания. Большая часть ошибок «почему
+напрямую. Они нужны интерфейсу, но **не view**: их нельзя положить на экран через
+`addSubview`, и касаний они не ловят. Большая часть ошибок «почему
 не компилируется» в UIKit — попытка обращаться с нижней половиной как
 с верхней.
 
@@ -112,10 +122,10 @@ NSObject
 посетителям. **Кассир** (`UIControl`) — работник за стойкой, который по
 нажатию кнопки выдаёт результат.
 
-Кассир умеет всё, что умеют трое выше, плюс своё. А **табличка на
-двери** (`UIBarButtonItem`) — не сотрудник: у неё нет рабочего места и
-она ничего не принимает. Дверь (`UINavigationBar`) показывает табличку;
-хочешь другую надпись — меняешь табличку, а не дверь.
+Кассир умеет всё, что умеют трое выше, плюс своё. А **кладовщик** (`UIBarButtonItem`) — тоже
+сотрудник (`NSObject`), но не из приёмной: обращений не принимает, и
+места в зале у него нет. Он хранит табличку, а показывает её дверь
+(`UINavigationBar`). Хочешь другую надпись — меняешь табличку, а не дверь.
 
 ## 0.2 `UIResponder` — кто получает события
 
@@ -161,8 +171,9 @@ print(box.center)   // (60.0, 45.0)
 
 - **`frame`** — где view лежит **внутри родителя**: угол в (10, 20), размер
   100 × 50.
-- **`bounds`** — тот же прямоугольник **в собственных координатах**:
-  начало всегда (0, 0). Когда раскладываешь subviews внутри view, нужен
+- **`bounds`** — тот же прямоугольник **в собственных координатах**.
+  Начало у обычного view — (0, 0). Исключение — `UIScrollView`: прокрутка
+  и есть сдвиг начала `bounds`, прокрутил на 40 точек вниз — стало (0, 40). Когда раскладываешь subviews внутри view, нужен
   именно `bounds`.
 - **`center`** — центр `frame`: 10 + 100 / 2 = 60, 20 + 50 / 2 = 45.
 
@@ -254,7 +265,9 @@ NSLayoutConstraint.activate([
 - Правило — объект `NSLayoutConstraint` (не view). Пока не активировано,
   ни на что не влияет.
 - **Приоритеты**: 1000 — обязательно, 750 — высокий, 250 — низкий.
-  Когда правила спорят, побеждает более важное.
+  Когда правила спорят, побеждает более важное. Кому в строке
+  растянуться, а кому сжаться, решают две силы того же рода: content
+  hugging и compression resistance (урок 5, раздел У5.6).
 - **Собственный размер.** `UILabel`, `UIButton`, `UISwitch` сами знают,
   сколько места хотят (`intrinsicContentSize`): лейбл «Привет» 17-м
   шрифтом просит 58 × 20 точек. Поэтому лейблу хватает правил на
@@ -319,8 +332,8 @@ final class Card: UIView {
     private let titleLabel = UILabel()
 
     init(title: String) {
-        super.init(frame: .zero)      // сначала создаём «родительскую часть»
-        titleLabel.text = title       // потом настраиваем своё
+        super.init(frame: .zero)      // родитель создаёт свою часть
+        titleLabel.text = title       // теперь настраиваем
         addSubview(titleLabel)
     }
 
@@ -332,15 +345,22 @@ let card = Card(title: "Заголовок")
 
 Три правила, по которым это пишется.
 
-**Сначала `super.init`, потом своё.** Наследник обязан дать родителю
-создать его часть объекта. У `UIView` для этого есть `init(frame:)` —
-передаём `.zero`, потому что размер всё равно задаст Auto Layout. У
-`UIViewController` родительский инициализатор —
-`init(nibName: nil, bundle: nil)` («без xib-файла»). Только после
-`super.init` можно обращаться к `self` и к своим свойствам, кроме
-присваивания констант с `let`, которые Swift разрешает заполнить до
-`super.init` — так в главе 1 `AnimatedSplashViewController` сохраняет
-`manifest` до вызова родителя.
+**Порядок — три шага.**
+
+1. Заполни **свои** свойства, у которых нет начального значения:
+   `self.manifest = manifest`. И `let`, и `var`.
+2. Вызови `super.init(…)` — родитель создаст свою часть. У `UIView` это
+   `init(frame:)`; передаём `.zero`, размер всё равно задаст Auto Layout.
+   У `UIViewController` — `init(nibName: nil, bundle: nil)`, «без
+   xib-файла».
+3. Теперь можно вызывать методы и настраивать созданное:
+   `titleLabel.text = title`, `addSubview(…)`.
+
+Перепутаешь первые два — компилятор скажет «property 'self.manifest' not
+initialized at super.init call». В `Card` шага 1 нет: у `titleLabel`
+начальное значение стоит прямо в объявлении. А в главе 1
+`AnimatedSplashViewController` сначала сохраняет `manifest` и только
+потом зовёт родителя.
 
 **Откуда берётся `init?(coder:)`.** У `UIView` и `UIViewController` два
 инициализатора: обычный (`init(frame:)` / `init(nibName:bundle:)`) и
@@ -412,7 +432,8 @@ button.addAction(UIAction { [weak self] _ in self?.save() }, for: .touchUpInside
 | `UITextView` | `UIScrollView` | не контрол: `UITextViewDelegate` |
 | `UIPickerView` | `UIView` | не контрол: `UIPickerViewDelegate` |
 | `UIProgressView`, `UIActivityIndicatorView` | `UIView` | только показывают |
-| `UIBarButtonItem`, `UITabBarItem` | `UIBarItem` (не view) | `primaryAction` или `target`/`action` |
+| `UIBarButtonItem` | `UIBarItem` (не view) | `primaryAction` (iOS 14) или `target`/`action` |
+| `UITabBarItem` | `UIBarItem` (не view) | своего действия нет: о выборе вкладки сообщает делегат `UITabBarController` |
 
 Попытка повесить действие на лейбл не компилируется:
 
@@ -454,8 +475,8 @@ UIScrollView
 - `UITextView` прокручивается, а при `isScrollEnabled = false` растёт по
   тексту (глава 18).
 
-**Ячейки** — обычные view, не контролы: `UITableViewCell → UIView`,
-`UICollectionViewCell → UICollectionReusableView → UIView`. Тап по строке
+**Ячейки** — обычные view, не контролы: `UITableViewCell : UIView`,
+`UICollectionViewCell : UICollectionReusableView : UIView`. Тап по строке
 обрабатывает таблица и сообщает делегату через `didSelectRowAt`. Своё
 содержимое кладут в **`contentView`** ячейки, а не в саму ячейку —
 иначе в режиме редактирования оно останется на месте и перекроет
@@ -467,7 +488,7 @@ UIScrollView
 ## 0.6 `UIViewController` — экран, а не view
 
 Самое частое недоразумение: считать view controller «большой view».
-По карте `UIViewController → UIResponder`, он стоит **рядом** с
+По карте `UIViewController : UIResponder`, он стоит **рядом** с
 `UIView`, а не под ним. У него нет `frame` и `addSubview`:
 
 ```swift
@@ -482,11 +503,13 @@ vc.addSubview(UIView())
 
 ### `view` создаётся лениво
 
-Свойство `view` пустое, пока к нему не обратились. При первом обращении
-UIKit вызывает `loadView()` (создаёт пустой `UIView` размером с экран),
+Свойство `view` пустое, пока к нему не обратились. Первым обращается сам
+UIKit — когда ставит экран в окно, делает `push` или `present`. В этот
+момент он вызывает `loadView()` (создаёт пустой `UIView` размером с экран),
 затем один раз `viewDidLoad()`. Отсюда два правила: интерфейс собираем в
-`viewDidLoad`, а в инициализаторе `view` **не трогаем** — иначе дерево
-создастся раньше времени. Узнать, создан ли view, не создавая его, —
+`viewDidLoad`, а в инициализаторе `view` **не трогаем**: ошибки не будет, но дерево
+создастся раньше, чем экран понадобился. Сам `viewDidLoad()` не вызывай
+никогда. Узнать, создан ли view, не создавая его, —
 `isViewLoaded`.
 
 ### Сколько раз что вызывается
@@ -495,14 +518,20 @@ UIKit вызывает `loadView()` (создаёт пустой `UIView` раз
 |---|---|---|
 | `viewDidLoad()` | view создан | один раз |
 | `viewWillAppear(_:)` | экран сейчас покажут | каждый показ |
+| `viewIsAppearing(_:)` | view уже в окне, размеры и тема верные | каждый показ |
 | `viewDidLayoutSubviews()` | размеры посчитаны | много раз |
 | `viewDidAppear(_:)` | экран показан | каждый показ |
 | `viewWillDisappear(_:)`, `viewDidDisappear(_:)` | экран уходит | каждый уход |
 
+«Один раз» — на один **объект** экрана. Нажал «назад» — объект
+уничтожен; открыл экран снова — создан новый, и у него будет свой
+`viewDidLoad`. А экран, который лежит в стопке под другим, жив: к нему
+вернутся через `viewWillAppear`, без `viewDidLoad`.
+
 «Каждый показ» значит: вернулся по «назад» — снова `viewWillAppear` и
 `viewDidAppear`. Поэтому анимацию в `viewDidAppear` защищают флажком
 (глава 1), а подписку из `viewWillAppear` снимают в `viewWillDisappear`.
-Модальный лист **не** убирает нижний экран, поэтому его
+Модальный лист **не** убирает нижний экран, поэтому у нижнего экрана
 `viewWillDisappear` не вызывается; `.fullScreen` — убирает и вызывает
 (глава 28).
 
@@ -548,18 +577,31 @@ UIKit вызывает `loadView()` (создаёт пустой `UIView` раз
 Этот раздел подробнее остальных, потому что именно здесь начинается
 любое приложение на UIKit без storyboard: пока не понятно, кто создаёт
 окно и откуда берётся первый экран, всё остальное висит в воздухе.
-Разберём цепочку от тапа по иконке до лейбла на экране и соберём
-крошечное приложение из трёх файлов. Оно собрано и запущено в
+Если ты прошёл урок 3, самое нужное ты уже знаешь; здесь — подробности,
+которые понадобятся в большом проекте. Разберём цепочку от тапа по
+иконке до лейбла на экране и соберём крошечное приложение из трёх
+файлов: `AppDelegate.swift`, `SceneDelegate.swift` и
+`HelloViewController.swift`. Сделай для него отдельный проект `HelloUIKit`
+по шагам раздела В.1 введения; в `UIKitPlayground` эти файлы не клади. Оно собрано и запущено в
 симуляторе iPhone 16 с iOS 26.5 — скриншоты ниже оттуда.
 
 ### Три объекта над экраном
 
-```
-UIApplication        → UIResponder → NSObject    приложение: один на процесс
-UIWindowScene        → UIScene → UIResponder     сцена: один экземпляр интерфейса
-UIWindow             → UIView → UIResponder      окно: корневой view
-   └── rootViewController.view                   дерево view первого экрана
-```
+Сначала — кто чей **наследник**:
+
+| Объект | Наследует | Сколько их |
+|---|---|---|
+| `UIApplication` | `UIResponder` | одно на процесс |
+| `UIWindowScene` | `UIScene`, а тот — `UIResponder` | по одной на открытую копию интерфейса |
+| `UIWindow` | `UIView` | обычно одно на сцену |
+
+Теперь — кто в ком **находится**. Это другая иерархия: сцена не
+наследует приложение, она в нём живёт.
+
+1. приложение `UIApplication` знает свои сцены;
+2. сцена `UIWindowScene` — свои окна;
+3. окно `UIWindow` держит корневой экран `rootViewController`;
+4. у экрана есть `view`, в нём — всё, что видно.
 
 **`UIApplication`** — сам процесс приложения. Он один, доступен как
 `UIApplication.shared`, и у него есть делегат — твой `AppDelegate`.
@@ -575,11 +617,13 @@ Application Scene Manifest, всегда получает сцену, даже �
 единственная. `UIScene` — базовый класс; на деле UIKit всегда создаёт
 её наследника **`UIWindowScene`** — сцену, которая умеет держать окна.
 Документация так и пишет: «обычно UIKit создаёт `UIWindowScene`, а не
-`UIScene`». Разница для тебя одна: у `UIWindowScene` есть `windows`,
-`screen`, `interfaceOrientation` и инициализатор окна
-`UIWindow(windowScene:)`; у голого `UIScene` их нет. Поэтому в делегате
-сцена приходит как `UIScene`, и первым делом её приводят к
-`UIWindowScene`.
+`UIScene`». Разница для тебя одна: у `UIWindowScene` есть `windows`, `screen`, `effectiveGeometry` (iOS 16; через неё узнают ориентацию) и инициализатор окна
+`UIWindow(windowScene:)`; у голого `UIScene` их нет. Параметр метода
+делегата объявлен типом родителя, `UIScene`, и компилятор видит только
+то, что есть у родителя. Поэтому первым делом пишут
+`scene as? UIWindowScene`. Эта запись ничего не превращает, она
+спрашивает: «ты на самом деле `UIWindowScene`?» — и если да, даёт тот же
+объект, но со свойствами наследника.
 
 Сцена — наследник `UIResponder`, но **не view**: нарисовать её нельзя,
 `frame` у неё нет. Это контейнер для окон и источник событий «стала
@@ -606,8 +650,10 @@ Application Scene Manifest, всегда получает сцену, даже �
  → UIApplication создаёт AppDelegate (класс помечен @main)
  → AppDelegate.application(_:didFinishLaunchingWithOptions:)
  → UIKit читает Info.plist → Application Scene Manifest
- → AppDelegate.application(_:configurationForConnecting:options:)
+  → AppDelegate.application(_:configurationForConnecting:options:)
       ← отдаём UISceneConfiguration с именем из Info.plist
+        (только когда сцена создаётся впервые: на первом запуске
+        после установки; дальше iOS помнит ответ)
  → UIKit создаёт UIWindowScene и UISceneSession
  → UIKit создаёт SceneDelegate (класс из конфигурации)
  → SceneDelegate.scene(_:willConnectTo:options:)
@@ -648,7 +694,7 @@ Application Scene Manifest
   `$(PRODUCT_MODULE_NAME)` Xcode заменит на имя модуля: Swift-классы
   живут внутри модуля, и полное имя — `МойМодуль.SceneDelegate`.
 - Строки **Storyboard Name** (`UISceneStoryboardFile`) здесь **нет** — её
-  удаляют (введение, раздел 0.1). Если оставить и удалить сам
+  удаляют (введение, раздел В.1). Если оставить и удалить сам
   `Main.storyboard`, приложение упадёт при запуске: «Could not find a
   storyboard named 'Main'».
 
@@ -685,8 +731,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 `configurationForConnecting` — UIKit собирается создать сцену и
 спрашивает: «с какой конфигурацией?». Отвечаем именем из `Info.plist` и
-той же ролью, что у сессии. UIKit найдёт в манифесте запись с этим
-именем и возьмёт из неё класс делегата.
+той же ролью, что у сессии. UIKit найдёт в манифесте запись с этим именем и возьмёт из неё класс
+делегата. Вызывают метод только при создании **новой** сцены: iOS
+запоминает её между запусками. Мы проверили: при втором холодном старте
+его нет, сразу идёт `willConnectTo`. Правишь этот метод и не видишь
+эффекта — удали приложение с симулятора.
 
 ### `SceneDelegate` — четыре строки, которые создают интерфейс
 
@@ -720,7 +769,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 конфигурации сцены».
 
 `var window: UIWindow?` — **сильная ссылка на окно**. Это не формальность:
-сцена окно не удерживает. Убери эту строку (или присваивание ниже) — и
+сцена окно не удерживает. Её список `windows` только перечисляет окна,
+но не владеет ими; владеть должен кто-то один, и это `SceneDelegate`. Убери эту строку (или присваивание ниже) — и
 окно освободится сразу после выхода из метода, а экран останется
 чёрным. Мы проверили это в главе 3: без ссылки `windowScene.windows`
 пустеет.
@@ -778,6 +828,7 @@ final class HelloViewController: UIViewController {
         titleLabel.text = "Привет, UIKit!"
         titleLabel.font = .preferredFont(forTextStyle: .title1)
         titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 0
 
         nextButton.configuration?.title = "Дальше"
         nextButton.addAction(UIAction { [weak self] _ in
@@ -854,7 +905,9 @@ view прозрачный, и под ним будет чёрное окно. `.
 не ближе 16 точек к безопасной зоне. Ширину и высоту не задаём — их
 дадут `intrinsicContentSize` лейбла и кнопки. Правило с
 `greaterThanOrEqualTo` сработает только на узком экране или с крупным
-шрифтом: тогда стек не вылезет за край, а лейбл перенесёт текст.
+шрифтом: тогда стек не вылезет за край, а лейбл перенесёт текст — для этого у
+него `numberOfLines = 0` (по умолчанию строка одна, и длинный текст
+обрезался бы многоточием).
 
 Второй экран — тот же шаблон в минимальной форме: заголовок, фон, один
 лейбл по центру.
@@ -886,7 +939,7 @@ UIWindow UIWindowScene (0.0, 0.0, 393.0, 852.0) Default Configuration
 
 ### Если вместо экрана — чёрный
 
-Четыре причины, по порядку проверки:
+Пять причин, по порядку проверки:
 
 1. В `Info.plist` остался **Storyboard Name** или в Build Settings —
    `UIMainStoryboardFile`, а самого storyboard нет: приложение падает при
@@ -899,12 +952,14 @@ UIWindow UIWindowScene (0.0, 0.0, 393.0, 852.0) Default Configuration
    совпадать с манифестом — UIKit возьмёт единственную (проверено в
    главе 5), а вот класс делегата должен быть найден.
 
-И одна причина не чёрного, а **прозрачного** экрана: забытый
-`view.backgroundColor` у корневого view.
+5. Забыт `view.backgroundColor` у корневого view. Он прозрачный, и сквозь
+   него видно чёрное окно. Отличить легко: кнопки и панель навигации на
+   чёрном фоне видны.
 
 ## 0.8 Что не view
 
-Нижняя половина карты — объекты без `frame`. Их не кладут на экран,
+Нижняя половина карты — объекты, которые **не** наследуют `UIView`. Их не
+кладут на экран через `addSubview`,
 они не ловят касания. Как с ними работать:
 
 | Класс | Что это | Как с ним работать |
@@ -932,12 +987,13 @@ UIWindow UIWindowScene (0.0, 0.0, 393.0, 852.0) Default Configuration
 выставляют руками в `layoutSubviews` (глава 21).
 
 **`UIGestureRecognizer` и касания.** Распознаватель прикрепляют к одной
-view, и он сообщает о жесте через `addTarget` или `UIAction`, как
-контрол. По умолчанию он отменяет касание для самой view
+view, и он сообщает о жесте через `addTarget(_:action:)` с `@objc`-методом. Замыкание `UIAction`, как у контрола, ему передать нельзя. По умолчанию он отменяет касание для самой view
 (`cancelsTouchesInView`), поэтому на одной view редко совмещают жесты и
 `touchesBegan` (глава 29).
 
-Правило большого пальца: **нет `frame` — не view**. Нужно показать —
+Правило большого пальца: **не наследник `UIView` — на экран через
+`addSubview` не положишь**. По `frame` судить нельзя: у `CALayer` он тоже
+есть. Нужно показать —
 найди view, которая это отобразит: панель для `UIBarButtonItem`, view для
 `CALayer`, `UIImageView` для `UIImage`.
 
@@ -956,8 +1012,9 @@ view, и он сообщает о жесте через `addTarget` или `UIAc
 
 Три практических правила:
 
-- делегат — всегда **слабая** ссылка, чтобы экран и таблица не держали
-  друг друга вечно. Значит, делегатом должен владеть кто-то ещё; обычно
+- делегат в UIKit — почти всегда **слабая** ссылка, чтобы экран и таблица
+  не держали друг друга вечно. Исключения — `CAAnimation.delegate` и
+  делегат `URLSession`: их держат сильно. Значит, делегатом должен владеть кто-то ещё; обычно
   это сам экран — проблем нет. Свой протокол для `weak var delegate`
   объявляй с `: AnyObject`;
 - класс-делегат наследует `NSObject` (раздел 0.1);
@@ -972,7 +1029,7 @@ view, и он сообщает о жесте через `addTarget` или `UIAc
 ```swift
 import UIKit
 
-/// «Родословная» класса: сам класс → родитель → … → NSObject.
+/// «Родословная» класса: сам класс : родитель : … : NSObject.
 func superclassChain(of cls: AnyClass) -> String {
     var names = [NSStringFromClass(cls)]
     var current: AnyClass? = class_getSuperclass(cls)
@@ -980,7 +1037,7 @@ func superclassChain(of cls: AnyClass) -> String {
         names.append(NSStringFromClass(next))
         current = class_getSuperclass(next)
     }
-    return names.joined(separator: " → ")
+    return names.joined(separator: " : ")
 }
 ```
 
@@ -998,9 +1055,9 @@ for cls in classes {
 В симуляторе iOS 26.5 мы получили:
 
 ```
-UITableView → UIScrollView → UIView → UIResponder → NSObject
-UIBarButtonItem → UIBarItem → NSObject
-UIViewController → UIResponder → NSObject
+UITableView : UIScrollView : UIView : UIResponder : NSObject
+UIBarButtonItem : UIBarItem : NSObject
+UIViewController : UIResponder : NSObject
 ```
 
 Тем же способом снята вся карта из 0.1 и все числа этой главы:
@@ -1015,8 +1072,7 @@ UIViewController → UIResponder → NSObject
 
 ## Ответы к упражнениям
 
-**0.1.** `bounds` = (0, 0, 200, 80): начало в своих координатах всегда
-(0, 0), размер тот же. `center` = (40 + 100, 100 + 40) = (140, 140).
+**0.1.** `bounds` = (0, 0, 200, 80): начало в своих координатах у обычного view (0, 0), размер тот же. `center` = (40 + 100, 100 + 40) = (140, 140).
 После `center = (100, 100)` размер не меняется, а угол сдвигается так,
 чтобы центр оказался в (100, 100): `frame` = (0, 60, 200, 80).
 Проверь: создай view с таким `frame`, присвой `center` и напечатай
@@ -1031,11 +1087,11 @@ UIViewController → UIResponder → NSObject
 **0.3.** В симуляторе iOS 26.5:
 
 ```
-UISearchBar → UIView → UIResponder → NSObject
-UITextView → UIScrollView → UIView → UIResponder → NSObject
-UIImagePickerController → UINavigationController → UIViewController
-                        → UIResponder → NSObject
-UIAlertAction → NSObject
+UISearchBar : UIView : UIResponder : NSObject
+UITextView : UIScrollView : UIView : UIResponder : NSObject
+UIImagePickerController : UINavigationController : UIViewController
+                        : UIResponder : NSObject
+UIAlertAction : NSObject
 ```
 
 `UISearchBar` — view: `addSubview` можно, `addAction` нет, на экран
@@ -1048,8 +1104,8 @@ UIAlertAction → NSObject
 
 ## Что мы выучили
 
-- Почти весь UIKit стоит на лестнице `NSObject → UIResponder → UIView →
-  UIControl → конкретный класс`; класс умеет то, что умеют предки, плюс
+- Почти весь UIKit стоит на лестнице: `NSObject`, под ним `UIResponder`,
+  под ним `UIView`, под ним `UIControl`, дальше конкретный класс; класс умеет то, что умеют предки, плюс
   своё.
 - Из `NSObject` на практике: `@objc` для `#selector`, `NSObject` в
   предках у класса-делегата.
@@ -1078,10 +1134,10 @@ UIAlertAction → NSObject
 - `UIWindow` — view (можно `addSubview`), сцена и приложение — ответчики,
   но не view; до них из любого view: `view.window?.windowScene`.
 - Слои, жесты, `UIBarButtonItem`, `UINavigationItem`, `UIAction`, цвета,
-  constraints — без `frame`: их нельзя `addSubview`, нужно найти view,
+  constraints — не view: их нельзя `addSubview`, нужно найти view,
   которая их покажет.
-- Делегат сообщает о событиях, источник данных отдаёт содержимое; обе
-  ссылки слабые.
+- Делегат сообщает о событиях, источник данных отдаёт содержимое; у
+  таблицы и коллекции обе ссылки слабые.
 - Любое утверждение про UIKit проверяется печатью: `class_getSuperclass`
   и значения свойств у свежего объекта.
 

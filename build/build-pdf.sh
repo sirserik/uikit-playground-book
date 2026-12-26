@@ -17,6 +17,17 @@ else
   FILES=(
     # Часть I. Фундамент playground'а
     "$ROOT/docs/tutorial/00-intro.md"
+
+    # Старт. Восемь уроков с нуля
+    "$ROOT/docs/tutorial/00a-start-classes.md"
+    "$ROOT/docs/tutorial/00b-start-two-trees.md"
+    "$ROOT/docs/tutorial/00c-start-no-storyboard.md"
+    "$ROOT/docs/tutorial/00d-start-mockup.md"
+    "$ROOT/docs/tutorial/00e-start-layout.md"
+    "$ROOT/docs/tutorial/00f-start-screen.md"
+    "$ROOT/docs/tutorial/00g-start-actions.md"
+    "$ROOT/docs/tutorial/00h-start-practice.md"
+
     "$ROOT/docs/tutorial/00-uikit-map.md"
     "$ROOT/docs/tutorial/01-launch-screen-vs-splash.md"
     "$ROOT/docs/tutorial/02-app-manifest.md"
@@ -69,6 +80,15 @@ else
     "$ROOT/docs/tutorial/63-production-push-deeplinks.md"
     "$ROOT/docs/tutorial/64-production-widgets-intents.md"
     "$ROOT/docs/tutorial/65-production-accessibility-audit.md"
+
+    # Часть VI. UIKit глубже
+    "$ROOT/docs/tutorial/70-deep-custom-view.md"
+    "$ROOT/docs/tutorial/71-deep-collection-list.md"
+    "$ROOT/docs/tutorial/72-deep-ipad.md"
+    "$ROOT/docs/tutorial/73-deep-swiftui.md"
+    "$ROOT/docs/tutorial/74-deep-system-screens.md"
+    "$ROOT/docs/tutorial/75-deep-ios26.md"
+    "$ROOT/docs/tutorial/76-deep-debugging.md"
 
     # Приложение
     "$ROOT/docs/tutorial/90-glossary.md"
@@ -143,6 +163,7 @@ EOF
   --pdf-engine="$XELATEX" \
   --top-level-division=chapter \
   --highlight-style=tango \
+  --lua-filter="$ROOT/build/code-breaks.lua" \
   --listings=false \
   --include-in-header="$ROOT/build/preamble.tex" \
   --include-in-header="$TMP/graphicspath.tex" \

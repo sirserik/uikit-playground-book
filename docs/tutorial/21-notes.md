@@ -425,7 +425,7 @@ extension NoteStorage {
 в навигационную панель через `navigationItem.searchController` (iOS 11+).
 
 Кто здесь кто. `UISearchController` — наследник `UIViewController`, а
-не view: его `searchBar` (`UISearchBar → UIView`) — это view, а сам
+не view: его `searchBar` (`UISearchBar : UIView`) — это view, а сам
 контроллер при активации **показывает себя** поверх твоего экрана как
 presentation — отсюда настройка `definesPresentationContext` ниже.
 `navigationItem` — свойство самого view controller'а (класс
@@ -616,6 +616,11 @@ extension NoteListViewController {
     }
 }
 ```
+
+Свойство `navigationController` мы нигде не присваиваем: UIKit заполняет
+его сам, когда экран попадает в стопку `UINavigationController`. Поставь
+`NoteListViewController` корнем окна без навигационного контроллера —
+свойство будет `nil`, и из-за `?.` нажатие молча ничего не сделает.
 
 `updateSearchResults(for:)` вызывается, когда строка поиска
 становится first responder (поле получило фокус), и дальше **на каждое
@@ -979,7 +984,7 @@ extension NoteEditorViewController {
 ```
 
 `UITextView` — многострочное редактируемое поле. По родословной это
-прокрутка: `UITextView → UIScrollView → UIView` (глава 0,
+прокрутка: `UITextView : UIScrollView : UIView` (глава 0,
 раздел 0.5). Текст лежит в прокручиваемом содержимом, а само поле —
 окошко над ним; поэтому у текста есть всё, что есть у `UIScrollView`:
 `contentOffset`, `contentInset`, `alwaysBounceVertical`,
@@ -1007,7 +1012,7 @@ extension NoteEditorViewController {
   `textContainer.lineFragmentPadding` — так что от края поля до первой
   буквы будет 12 + 5 = 17 точек.
 
-Дата — `.long` + `.short`: «27 сентября 2026 г., 10:15».
+Дата — `.long` + `.short`: «27 сентября 2026 г. в 10:15».
 
 Автосохранение с задержкой:
 
@@ -1098,7 +1103,7 @@ textView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
 низу окна и по высоте равна нижнему отступу safe area — то есть её
 верх совпадает с нижней границей safe area, и текст идёт до низа
 экрана (над home-индикатором). Сама направляющая — не view:
-`UIKeyboardLayoutGuide → UITrackingLayoutGuide → UILayoutGuide →
+`UIKeyboardLayoutGuide : UITrackingLayoutGuide : UILayoutGuide :
 NSObject`, прямоугольник-ориентир для констрейнтов, который ничего не
 рисует и не получает касаний (глава 0, раздел 0.8).
 
@@ -1110,9 +1115,9 @@ NSObject`, прямоугольник-ориентир для констрейн
 // Старый способ, для сравнения. keyboardConstraint —
 // textView.bottomAnchor == view.safeAreaLayoutGuide.bottomAnchor.
 @objc func keyboardWillChange(_ note: Notification) {
-    guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-    else { return }
-    let keyboardTop = view.convert(frame, from: nil).minY
+    guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+          let screen = view.window?.screen else { return }
+    let keyboardTop = view.convert(frame, from: screen.coordinateSpace).minY
     let overlap = view.bounds.height - keyboardTop
     keyboardConstraint.constant = -max(0, overlap - view.safeAreaInsets.bottom)
     UIView.animate(withDuration: 0.25) { self.view.layoutIfNeeded() }
@@ -1124,13 +1129,13 @@ NSObject`, прямоугольник-ориентир для констрейн
 1. `keyboardFrameEndUserInfoKey` — где клавиатура **окажется** после
    анимации, в координатах экрана. Пусть её верх — на `y = 538`, а
    высота — 336 точек (538 + 336 = 874, низ экрана).
-2. `view.convert(frame, from: nil)` переводит рамку из координат
-   экрана в координаты нашего `view` (`nil` — «из координат окна»).
-   У полноэкранного приложения окно совпадает с экраном, а наш `view`
-   занимает всё окно, поэтому числа те же: верх клавиатуры = 538. В
-   Split View на iPad окно меньше экрана, и без `convert` расчёт
-   поехал бы — Apple в описании `keyboardFrameEndUserInfoKey` прямо
-   требует этого перевода.
+2. `view.convert(frame, from: screen.coordinateSpace)` переводит рамку
+   из координат экрана в координаты нашего `view`. У полноэкранного
+   приложения окно совпадает с экраном, а `view` занимает всё окно,
+   поэтому числа те же: верх клавиатуры = 538. На iPad окно может быть
+   сдвинуто относительно экрана, и без перевода расчёт поехал бы.
+   Частая ошибка — `convert(frame, from: nil)`: `nil` значит «из
+   координат окна», а не экрана.
 3. `overlap = 874 − 538 = 336` — сколько точек снизу закрыто
    клавиатурой.
 4. Наш констрейнт привязан к низу safe area, а она уже на 34 точки
@@ -1214,7 +1219,7 @@ extension NoteEditorViewController {
 сразу открывает меню. Не нужен отдельный `UIAlertController` в стиле
 `.actionSheet`: меню появляется рядом с кнопкой, как в системных
 приложениях. `UIBarButtonItem` при этом — не view
-(`UIBarButtonItem → UIBarItem → NSObject`), а описание кнопки, по
+(`UIBarButtonItem : UIBarItem : NSObject`), а описание кнопки, по
 которому панель сама рисует настоящую view. Поэтому у него нет
 `frame`, `addSubview` и `addAction` — только `target`/`action`,
 `primaryAction` или `menu` (глава 0, раздел 0.8).
@@ -1328,7 +1333,9 @@ JSON с отступами, как в разделе 13.3. Удалённый в
 заново, а о заметке, которой нет на диске, ничего не знает.
 
 **Упражнение 13.2.** Добавь в `Note` поле `var pinnedAt: Date?`,
-в `togglePin` ставь `note.pinnedAt = note.pinned ? Date() : nil`, а в
+в **обоих** `togglePin` — в `NoteStorage` и в `NoteEditorViewController` —
+после `note.pinned.toggle()` ставь
+`note.pinnedAt = note.pinned ? Date() : nil`, а в
 `applyFilter()` сортируй закреплённые отдельно:
 
 ```swift
@@ -1338,7 +1345,7 @@ pinnedNotes = found.filter { $0.pinned }
 
 Со старыми файлами ничего страшного не случится: у опционального поля
 автоматический `Decodable` считает отсутствие ключа значением `nil`.
-Будь поле необязательным без `?` — старые заметки перестали бы
+Будь поле обязательным (без `?`) — старые заметки перестали бы
 читаться, и `compactMap` в `load()` молча выбросил бы их все.
 `.distantPast` — «очень давно»: заметки без даты закрепления уйдут в
 конец.
@@ -1356,9 +1363,9 @@ let copyAction = UIAction(
 ```
 
 и добавь `copyAction` в `children` меню. `UIPasteboard.general` —
-системный буфер обмена. На iOS 14+ при **чтении** чужого буфера
-система показывает уведомление «Приложение вставило из …»; запись в
-буфер уведомлений не вызывает.
+системный буфер обмена. При **чтении** чужого буфера система
+вмешивается: в iOS 14–15 показывала плашку «вставлено из…», с iOS 16
+спрашивает разрешение на вставку. Запись в буфер ничего не вызывает.
 
 **Упражнение 13.4.** Ожидаемый результат — в самих шагах. Если в пункте 5
 пустая заметка появилась, проверь, что удаление стоит в

@@ -104,6 +104,11 @@ button.tintColor = .systemRed  // переопределить для одной
 
 ```swift
 final class TintedRing: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        layer.borderColor = tintColor.cgColor     // первый раз ставим сами
+    }
+
     override func tintColorDidChange() {
         super.tintColorDidChange()
         layer.borderColor = tintColor.cgColor
@@ -196,7 +201,7 @@ view.backgroundColor = primary
 ```swift
 override func viewDidLoad() {
     super.viewDidLoad()
-    overrideUserInterfaceStyle = .dark  // этот контроллер, его view и дочерние контроллеры
+    overrideUserInterfaceStyle = .dark  // этот экран и встроенные через addChild
 }
 ```
 
@@ -246,7 +251,8 @@ final class GradientView: UIView {
         layer.addSublayer(gradient)
         updateColors()
         if #available(iOS 17, *) {
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            registerForTraitChanges(
+                UITraitCollection.systemTraitsAffectingColorAppearance) { (self: Self, _) in
                 self.updateColors()
             }
         }
@@ -282,8 +288,10 @@ final class GradientView: UIView {
 
 Разбор:
 
-- `registerForTraitChanges([UITraitUserInterfaceStyle.self])` — «сообщи,
-  когда поменяется тема»; метод протокола `UITraitChangeObservable`,
+- `systemTraitsAffectingColorAppearance` — готовый список всего, от чего
+  зависят цвета: тема, контраст, уровень интерфейса. Подпишешься только на
+  тему — цвет не обновится при «Увеличении контраста» и внутри листа.
+- `registerForTraitChanges(...)` — «сообщи, когда это поменяется»; метод протокола `UITraitChangeObservable`,
   iOS 17. Замыкание получает сам view как параметр (`self: Self`),
   поэтому `[weak self]` не нужен: UIKit не создаёт цикла. Снимать
   регистрацию не нужно — UIKit сам чистит её в конце жизни объекта
@@ -534,7 +542,8 @@ final class CardView: UIView {
         layer.borderWidth = 1
         updateBorder()
         if #available(iOS 17, *) {
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            registerForTraitChanges(
+                UITraitCollection.systemTraitsAffectingColorAppearance) { (self: Self, _) in
                 self.updateBorder()
             }
         }
@@ -590,7 +599,7 @@ let priceTagBackground = UIColor { traits in
 
 - **Trait collection** — характеристики окружения (тема, контраст,
   размер шрифта, size class), передаются от окна вниз по иерархии;
-  `UITraitCollection → NSObject`, есть у всех `UITraitEnvironment`.
+  `UITraitCollection : NSObject`, есть у всех `UITraitEnvironment`.
   Читать после входа в иерархию: `registerForTraitChanges`,
   `layoutSubviews`, `viewIsAppearing`.
 - **Семантические цвета** (`.label`, `.systemBackground`) — для фонов

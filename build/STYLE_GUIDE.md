@@ -14,6 +14,14 @@ permission primer, auth gate, pull-to-refresh, skeleton, photo viewer и т.д.
 `ShopApp-Book-Beginner`. Здесь сразу к делу: «вот патерн, вот когда его
 применять, вот ошибки которые ловят все».
 
+**Часть «Старт» (файлы 00a–00h) — для новичка**: слабое программирование,
+экранов ещё не собирал. Там объясняем и класс, и протокол, и замыкание;
+код сверяется с проектом «Кофейня», который собран и запущен.
+
+**Запись иерархий.** Наследование в тексте — `UIButton : UIControl : UIView`
+(как в Swift), стрелкой `→` его не писать: стрелка — порядок событий и шагов.
+Вложенность («что в чём лежит») всегда подписывать словами.
+
 ## Целевая платформа
 
 - **iOS 15.0+** deployment target; листинги проверяются `swiftc -typecheck` с
@@ -22,7 +30,7 @@ permission primer, auth gate, pull-to-refresh, skeleton, photo viewer и т.д.
 - **Swift 6** (в новом проекте Xcode 26 язык стоит Swift 5 — переключаем) +
   `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` + Approachable Concurrency
   (обе — значения шаблона Xcode 26).
-- **UIKit + Storyboard для LaunchScreen, остальное — кодом**. SwiftUI **не используется**.
+- **UIKit + Storyboard для LaunchScreen, остальное — кодом**. SwiftUI — только в главе 47 (связка с UIKit).
 - Современные API (`@Observable`, `UISheetPresentationController` с custom-detents,
   `actor`-based кэш, async/await) — с явным `@available` или комментарием.
 

@@ -86,9 +86,11 @@ decorativeView.accessibilityElementsHidden = true
 
 - `isAccessibilityElement = false` — **сам** view не элемент, но его
   дочерние view VoiceOver по-прежнему найдёт. У простого `UIView` и
-  `UIImageView` это и так значение по умолчанию (элементами по
-  умолчанию являются только стандартные контролы — документация
-  `isAccessibilityElement`).
+  `UIImageView` это и так значение по умолчанию. Элементы по
+  умолчанию — те, что сообщают или нажимаются: `UILabel`, `UIButton`,
+  `UISwitch`, `UISlider`, `UITextField`. Смотри это в Accessibility
+  Inspector, а не через `print`: пока VoiceOver или инспектор не
+  подключены, `isAccessibilityElement` бывает `false` у всех.
 - `accessibilityElementsHidden = true` — спрятать **всё, что внутри**
   view: заголовок `UIAccessibility.h` описывает свойство как «marks all
   the accessible elements contained within as hidden». Сам контейнер
@@ -427,13 +429,13 @@ productImage.accessibilityLabel = "Красные кроссовки, вид с�
 элементом с описанием **того, что на ней**, а не «картинка» или имя
 файла. Декоративная — наоборот, остаётся невидимой для VoiceOver: у
 `UIImageView` по умолчанию `isAccessibilityElement == false`
-(элементами по умолчанию документация объявляет только стандартные
-контролы, а `UIImageView → UIView` — не контрол).
+.
 
 ## 34.14 Custom actions — свои действия
 
-Смахивания в ячейках (swipe actions) и контекстные меню незрячему
-пользователю неудобны или недоступны. Для них есть **custom actions**
+Стандартные смахивания в таблице VoiceOver предлагает сам. А вот свой
+жест или кнопки, спрятанные группировкой (34.3), незрячему человеку
+недоступны. Для них есть **custom actions**
 — действия, которые VoiceOver предлагает прямо на элементе:
 
 ```swift
@@ -538,7 +540,8 @@ func makeCloseButton() -> UIButton {
   по-русски. **Hint** — «что произойдёт», глаголом, без описания жеста.
 - **Accessibility-свойства объявлены на `NSObject`** — есть у любого
   объекта UIKit, включая `UIBarButtonItem`; `isAccessibilityElement`
-  по умолчанию `true` только у контролов.
+  по умолчанию `true` у подписей и контролов, `false` у `UIView` и
+  `UIImageView`.
 - **`isAccessibilityElement = false`** скрывает сам view,
   **`accessibilityElementsHidden`** — всё его содержимое.
 - **`traitCollection`** читать после входа в иерархию:

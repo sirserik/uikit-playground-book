@@ -272,7 +272,8 @@ formatter.string(from: NSNumber(value: 1234.5))  // "1 234,50 ₸"
 **неразрывный пробел** (символ U+00A0): он выглядит как пробел, но не
 даёт строке переломиться посреди суммы. Отсюда классическая ошибка в
 тестах: `XCTAssertEqual(text, "1 234,50 ₸")` с обычным пробелом не
-проходит, хотя на глаз строки одинаковые.
+проходит, хотя на глаз строки одинаковые. В датах то же: перед «г.» стоит
+узкий неразрывный пробел, U+202F.
 
 Валюта отдельно от локали:
 
@@ -490,9 +491,7 @@ final class TotalsViewController: UIViewController {
 ```swift
 let picker = UIDatePicker()
 picker.datePickerMode = .date   // .time / .dateAndTime / .countDownTimer
-if #available(iOS 14, *) {
-    picker.preferredDatePickerStyle = .compact
-}
+picker.preferredDatePickerStyle = .compact
 picker.minimumDate = Calendar.current.date(byAdding: .year, value: -100, to: Date())
 picker.maximumDate = Date()
 picker.locale = Locale(identifier: "ru_RU")
@@ -514,17 +513,14 @@ picker.addTarget(self, action: #selector(dateChanged(_:)), for: .valueChanged)
   границе — проверено на симуляторе. В режиме `.countDownTimer`
   границы игнорируются.
 - `addTarget(_:action:for: .valueChanged)` — target-action. Он есть у
-  пикера потому, что `UIDatePicker` — контрол: `UIDatePicker →
-  UIControl → UIView` (глава 0, раздел 0.4); с iOS 14 подойдёт и
+  пикера потому, что `UIDatePicker` — контрол: `UIDatePicker :
+  UIControl : UIView` (глава 0, раздел 0.4); с iOS 14 подойдёт и
   `addAction(UIAction { … }, for: .valueChanged)`. `picker.date` — это
   `Date`, то есть момент времени; показывать его пользователю снова
   надо через форматтер. Исключение — режим `.countDownTimer`: там
   `date` не используется, а выбранная длительность лежит в
   `countDownDuration` (секунды, хотя барабаны показывают часы и
   минуты).
-- `#available(iOS 14, *)` здесь формальность: стиль `.compact`
-  появился в iOS 14, а у нас минимум iOS 15. Проверку оставили, чтобы
-  код можно было перенести в проект с более старым минимумом.
 
 Стили:
 
@@ -580,7 +576,9 @@ let text = display.string(from: date)
 
 - **Дробные секунды.** Если сервер присылает `2026-05-12T10:30:00.123Z`,
   форматтер с опциями `[.withInternetDateTime]` вернёт `nil` (проверено).
-  Нужно добавить `.withFractionalSeconds`. А раз результат опциональный,
+  Нужно добавить `.withFractionalSeconds`. Но тогда он перестанет понимать
+  строки **без** дробной части. Если сервер шлёт и так, и так, держи два
+  форматтера: `withFraction.date(from: s) ?? plain.date(from: s)`. А раз результат опциональный,
   не ставь `!` на разборе серверной строки: формат однажды поменяется,
   и приложение упадёт у всех пользователей сразу. `guard let` выше
   как раз для этого.
@@ -752,6 +750,10 @@ print(Decimal(string: "1234.56")!)  // 1234.56
 `Decimal` из строки (`Decimal(string:)` — например, из ответа
 сервера), из целого числа или храни суммы в **минимальных единицах**:
 цена 1999,99 ₸ = 199 999 тиынов, целое `Int`, никаких дробей.
+
+`Decimal(string:)` ждёт точку. Строку с запятой `"12,5"` он превратит в 12
+и не пожалуется. Для текста, который ввёл человек, передавай локаль:
+`Decimal(string: text, locale: .current)`.
 
 Операции `+`, `-`, `*`, `/` у `Decimal` обычные. Для округления в
 Foundation есть функция `NSDecimalRound`; удобнее завернуть её в метод:

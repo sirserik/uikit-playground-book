@@ -209,15 +209,15 @@ extension ProfileViewController {
 стандартную ячейку. Берёшь заготовку `cell.defaultContentConfiguration()`,
 заполняешь поля и присваиваешь `cell.contentConfiguration`. Раньше
 писали `cell.textLabel?.text` и `cell.detailTextLabel?.text`; в
-документации эти свойства помечены устаревшими начиная с iOS 27, а в
-SDK iOS 26.5 стоят с пометкой «будут устаревшими» — компилятор пока
-не предупреждает, но Apple прямо отправляет к content configuration.
+SDK iOS 26.5 эти свойства помечены «станут устаревшими в одном из
+следующих выпусков». Компилятор пока не предупреждает, но Apple прямо
+отправляет к content configuration.
 Смешивать нельзя: как только у ячейки есть `contentConfiguration`,
 `textLabel` и `detailTextLabel` возвращают `nil`.
 
 Что это за объект. Конфигурация — не view, а описание содержимого:
 в Swift `UIListContentConfiguration` — структура (значение), которая
-реализует протокол `UIContentConfiguration` (глава 0, раздел 0.9).
+реализует протокол `UIContentConfiguration`.
 Присваивание `cell.contentConfiguration = content` заставляет ячейку
 попросить у конфигурации view через `makeContentView()` и поставить
 его на место своего `contentView`: мы проверили на симуляторе — после
@@ -269,7 +269,7 @@ extension ProfileViewController {
 `accessoryView` — место справа в ячейке, куда можно положить любой
 вид. Переключатель — самый частый гость.
 
-`UISwitch → UIControl → UIView`: это контрол, поэтому у него есть
+`UISwitch : UIControl : UIView`: это контрол, поэтому у него есть
 `addAction(_:for:)` и событие `.valueChanged`, которое приходит при
 каждом переключении пальцем. Программная установка `isOn` или
 `setOn(_:animated:)` action не рассылает (так в документации
@@ -538,14 +538,27 @@ extension ProfileViewController {
 
 **Тема.** Выбор в строке «Тема» сразу меняет оформление:
 `overrideUserInterfaceStyle` у окна заставляет всё в нём рисоваться в
-светлой или тёмной теме. Окно — тоже view: `UIWindow → UIView`, корень
-дерева, в котором живут view всех экранов приложения; у него нет
-собственного изображения, оно только держит `rootViewController` и
-раздаёт события (глава 0, раздел 0.7). Поэтому свойство, которое есть
+светлой или тёмной теме. Окно — тоже view: `UIWindow : UIView`, самый
+верхний в дереве. В него вставлен `view` корневого контроллера, а в тот —
+view остальных экранов. Сам контроллер лежит отдельно, в свойстве
+`rootViewController`: это ссылка на объект, а не subview (глава 0,
+раздел 0.7). Поэтому свойство, которое есть
 у любого view, у окна действует на всё дерево разом. `.unspecified` — «как в системе». В playground окно
 общее для всех мини-приложений, так что тема сменится и у лаунчера.
-Выбранная тема применяется ещё и при появлении экрана (19.12) —
-иначе после перезапуска она бы не восстановилась.
+Выбранная тема применяется ещё и при появлении экрана (19.12).
+
+После перезапуска этого мало: пока не откроешь Профиль, всё приложение
+будет в системной теме. Поэтому сохранённый выбор применяют и там, где
+создаётся окно, — в `SceneDelegate`, сразу после `UIWindow(windowScene:)`:
+
+<!-- no-check: фрагмент scene(_:willConnectTo:options:) -->
+```swift
+let styles: [UIUserInterfaceStyle] = [.unspecified, .light, .dark]
+let index = UserDefaults.standard.integer(forKey: "settings.theme")
+if styles.indices.contains(index) {
+    window.overrideUserInterfaceStyle = styles[index]
+}
+```
 
 > **Подсказка.** До iOS 14 выбор из списка делали переходом на
 > отдельный экран с таблицей вариантов или `UIPickerView`. С `UIMenu`
@@ -696,7 +709,8 @@ extension ProfileViewController {
 
 Два стиля `UIAlertController`:
 
-- **`.actionSheet`** — список действий снизу экрана. Для решений
+- **`.actionSheet`** — список действий. До iOS 26 на iPhone — лист снизу
+  экрана, с iOS 26 — окно возле элемента, к которому привязан. Для решений
   полегче: выйти, поделиться, выбрать из вариантов.
 - **`.alert`** — окно посередине, внимание сильнее. Для серьёзного:
   удалить, сбросить.
@@ -708,13 +722,13 @@ extension ProfileViewController {
 `.actionSheet` свойство `modalPresentationStyle` равно `.popover`, а
 по документации обращение к `popoverPresentationController` при таком
 стиле создаёт объект `UIPopoverPresentationController` — на любом
-устройстве. Мы проверили на симуляторе iPhone: он **не** `nil`. На
-телефоне, в компактной ширине, popover сам адаптируется в лист снизу,
-и `sourceView` там просто не используется, так что `if let` — это не
-«только на iPad», а «если presentation controller есть», и
-выполняется он везде. Задать привязку на iPhone безвредно, а не задать
-на iPad — падение. `UIPopoverPresentationController →
-UIPresentationController → NSObject` — объект, управляющий показом, не
+устройстве. Мы проверили на симуляторе iPhone: он **не** `nil`. До
+iOS 26 popover на телефоне превращался в лист снизу, и привязка не
+использовалась. С iOS 26 она нужна и там: мы проверили на iOS 26.5 — окно
+«Выйти?» появилось со стрелкой у строки «Выйти». Поэтому привязку задаём
+всегда: на iPad без неё падение, а на iPhone от неё зависит, где появится
+окно. `UIPopoverPresentationController :
+UIPresentationController : NSObject` — объект, управляющий показом, не
 view и не view controller; сам `UIAlertController` — обычный
 `UIViewController`, а `UIAlertAction` — `NSObject`, описание кнопки,
 не кнопка (глава 0, разделы 0.6 и 0.8). Привязываем окно к выбранной
@@ -723,8 +737,9 @@ view и не view controller; сам `UIAlertController` — обычный
 **Стили кнопок.** `style: .destructive` — красный текст, сигнал
 «осторожно». `style: .cancel` — отмена; система сама ставит её на
 привычное место, в каком бы порядке ты ни добавлял кнопки: в `.alert`
-с двумя кнопками отмена оказывается слева, в `.actionSheet` — отдельной
-кнопкой внизу. Кнопка `.cancel` в одном алерте может быть только одна.
+с двумя кнопками отмена оказывается слева, в `.actionSheet` на листе
+снизу — отдельной кнопкой внизу. В окне со стрелкой (iPad и iPhone с
+iOS 26) кнопки отмены нет: закрывают тапом мимо. Кнопка `.cancel` в одном алерте может быть только одна.
 
 После действия `rebuildSections()` перестраивает экран: почта в строке
 аккаунта станет «—», фото пропадёт.
@@ -807,7 +822,8 @@ extension ProfileViewController: PHPickerViewControllerDelegate {
         provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
             // Сюда приходим на фоновой очереди.
             guard let image = object as? UIImage,
-                  let small = image.preparingThumbnail(of: CGSize(width: 300, height: 300)) else { return }
+                  let small = image.croppedToSquare()
+                      .preparingThumbnail(of: CGSize(width: 300, height: 300)) else { return }
             Task { @MainActor in
                 AvatarStore.save(small)
                 self?.rebuildSections()
@@ -837,9 +853,30 @@ extension ProfileViewController: PHPickerViewControllerDelegate {
   картинки. Фото с камеры — 4032×3024 пикселей: в распакованном виде
   4032 × 3024 × 4 байта ≈ 49 МБ памяти. Для аватара в 44 точки
   (132 пикселя на экране @3x) хватает 300×300 — это 300 × 300 × 4 ≈
-  0,36 МБ, в 135 раз меньше. Метод сохраняет пропорции: 300×300 — это
-  рамка, в которую фото вписывается, а круглая маска в строке обрежет
-  лишнее.
+  0,36 МБ, в 135 раз меньше. 
+- **`croppedToSquare()`** — наш метод, он ниже. `preparingThumbnail`
+  сохраняет пропорции, и фото 4:3 встало бы в строку как 44×33. Скругление
+  дало бы овал, а не круг. Поэтому сначала вырезаем квадрат из середины.
+
+```swift
+extension UIImage {
+    /// Квадрат из середины картинки.
+    nonisolated func croppedToSquare() -> UIImage {
+        let side = min(size.width, size.height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        let square = CGSize(width: side, height: side)
+        return UIGraphicsImageRenderer(size: square, format: format).image { _ in
+            draw(at: CGPoint(x: (side - size.width) / 2,
+                             y: (side - size.height) / 2))
+        }
+    }
+}
+```
+
+Рисуем фото на квадратный холст со сдвигом. Фото 400×300: сторона 300,
+сдвиг по x — (300 − 400) / 2 = −50. По 50 точек слева и справа ушли за
+край холста.
 
 Хранилище аватара:
 
@@ -1069,7 +1106,8 @@ UIKit переводит маску и кадр в полный набор ог�
 > меняется с двумя знаками после точки; (4) в строке «Тема» выбери
 > «Тёмная» — весь экран сразу станет тёмным; (5) тап по профилю —
 > откроется выбор фото без запроса разрешения, выбранное фото появится
-> кругом в строке; (6) «Выйти» — снизу список действий, «Удалить
+> кругом в строке; (6) «Выйти» — список действий (на iOS 26 окно
+> у строки, раньше — лист снизу), «Удалить
 > аккаунт» — окно посередине с красной кнопкой; (7) быстро прокрути
 > таблицу вверх-вниз — ни у одной кнопки не появится чужой
 > переключатель.

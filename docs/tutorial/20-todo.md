@@ -73,7 +73,7 @@ Configuration → Application Session Role → Item 0*, а в Build Settings
 `SceneDelegate.swift` замени нашим. *Сцена* (`UIWindowScene`) — один
 экземпляр интерфейса приложения: обычно одно окно, формально — одно
 или несколько (`windowScene.windows`); на iPhone сцена одна, на iPad
-их может быть несколько. Сцена — не view (`UIWindowScene → UIScene →
+их может быть несколько. Сцена — не view (`UIWindowScene : UIScene :
 UIResponder`). `SceneDelegate` получает событие «сцена подключилась» и
 создаёт окно (`UIWindow`) — подробно об этом в главе 5 и в главе 0,
 раздел 0.7.
@@ -100,9 +100,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 ```
 
 `UINavigationController` — *container view controller*
-(контейнерный view controller): своего содержимого у него нет, он
-управляет стопкой дочерних экранов (`viewControllers`) и рисует сверху
-навигационную панель `UINavigationBar`, в которую выводит
+(контейнерный view controller). Своих данных он не показывает, но `view`
+у него есть, как у любого view controller: в ней лежат навигационная
+панель и `view` верхнего экрана. Он управляет стопкой дочерних экранов
+(`viewControllers`) и рисует сверху панель `UINavigationBar`, в которую
+выводит
 `navigationItem` верхнего экрана (глава 0, раздел 0.6). Нам он нужен
 ради панели: туда встанет кнопка фильтра. `window` мы сохраняем в
 свойство: сцена окно сильно не держит, и если на него нет ни одной
@@ -506,6 +508,7 @@ Apple не называет, но файл целиком читается в п
 extension TodoStorage {
     func add(_ todo: Todo) {
         items.append(todo)
+        defaults.set(true, forKey: firstLaunchKey)   // есть своя задача — демо не нужны
         save()
     }
 
@@ -776,6 +779,8 @@ extension TodoStorage {
 Условие двойное: флаг **не** установлен **и** список пустой. Флаг
 защищает от повторного заполнения: если пользователь сам удалил все
 задачи, демо-задачи не вернутся — у него была причина очистить список.
+Ставится он в двух случаях: демо-задачи легли в список или человек
+добавил первую свою (строка в `add` из 12.3).
 Проверка `items.isEmpty` защищает от гонки: пока шёл запрос, человек
 мог успеть добавить свою задачу, и затирать её демо-данными нельзя.
 
@@ -844,15 +849,22 @@ final class TodoListViewController: UIViewController {
         storage.addObserver(self) { [weak self] in
             self?.reloadGroups()
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(dayChanged),
+            name: UIApplication.significantTimeChangeNotification, object: nil
+        )
         reloadGroups()
         seedIfNeeded()
     }
+
+    // Наступил новый день: «Сегодня» и «Завтра» надо пересчитать.
+    @objc func dayChanged() { reloadGroups() }
 }
 ```
 
 `UIViewController` — «контроллер экрана»: объект, который владеет
 одним экраном (его корневым `view`), создаёт на нём элементы и
-реагирует на события. Сам он не view (`UIViewController → UIResponder`),
+реагирует на события. Сам он не view (`UIViewController : UIResponder`),
 а его `view` создаётся лениво — при первом обращении к свойству
 (до этого `isViewLoaded == false`). `viewDidLoad` вызывается один раз,
 сразу после того как `view` создана, — место для настройки иерархии и
@@ -949,7 +961,7 @@ retained»): таблица контроллер не удерживает, он
 держит примерно столько ячеек, *переиспользуя* их — ячейка, уехавшая
 за верхний край, возвращается снизу с новыми данными. Поэтому
 ячейка — это только «рамка», которую каждый раз заново заполняют.
-Сама ячейка — `UIView` (`UITableViewCell → UIView`), не контрол:
+Сама ячейка — `UIView` (`UITableViewCell : UIView`), не контрол:
 нажатия на строку обрабатывает таблица, которая, в свою очередь, —
 `UIScrollView` (глава 0, раздел 0.5).
 
@@ -1102,9 +1114,8 @@ extension TodoListViewController: UITableViewDataSource {
 
 ## 12.7 Своя ячейка — `TodoCell`
 
-`UITableViewCell` — строка таблицы: обычная view (`UITableViewCell →
-UIView → UIResponder`) со служебными подвидами, которые таблица
-добавляет сама, — `contentView` для содержимого, фон
+`UITableViewCell` — строка таблицы: обычная view (`UITableViewCell :
+UIView : UIResponder`) со служебными подвидами, которые ячейка создаёт себе сама, — `contentView` для содержимого, фон
 (`backgroundView`, `selectedBackgroundView`), аксессуар и разделитель.
 В симуляторе у ячейки с галочкой `subviews` — это
 `UITableViewCellContentView`, `_UITableCellAccessoryButton`,
@@ -1231,6 +1242,11 @@ extension TodoCell {
         checkButton.setImage(UIImage(systemName: "checkmark.circle.fill"), for: .selected)
         checkButton.setPreferredSymbolConfiguration(symbolConfig, forImageIn: .normal)
         checkButton.setPreferredSymbolConfiguration(symbolConfig, forImageIn: .selected)
+        // Палец на галочке: состояние «выбрана и нажата». Без этих строк
+        // кнопка взяла бы картинку для .normal — пустой кружок.
+        let pressed: UIControl.State = [.selected, .highlighted]
+        checkButton.setImage(UIImage(systemName: "checkmark.circle.fill"), for: pressed)
+        checkButton.setPreferredSymbolConfiguration(symbolConfig, forImageIn: pressed)
         checkButton.addTarget(self, action: #selector(checkboxTapped), for: .touchUpInside)
 
         titleLabel.font = .preferredFont(forTextStyle: .body)
@@ -1358,14 +1374,16 @@ cell.onCheckTap = { [weak self] in
 **Захватываем `id`, а не `indexPath`.** Соблазнительно написать
 `self.todoAt(indexPath)` внутри замыкания — но замыкание выполнится
 позже, по тапу, а к тому моменту строки могли переехать: задача
-выполнена → уехала вниз секции; наступила полночь → поменялись
-группы. Старый `indexPath` укажет на **другую** задачу или вообще
+выполнена → уехала вниз секции; наступила полночь → поменялись группы
+(за сменой дня следит `dayChanged` из 12.6). Старый `indexPath` укажет на **другую** задачу или вообще
 выйдет за границы массива (падение). `id` задачи не меняется никогда.
 
 **`[weak self]`**: ячейка хранит замыкание, таблица хранит ячейки,
-контроллер хранит таблицу. Сильный `self` в замыкании замкнул бы круг
-(*retain cycle* — два объекта держат друг друга и никогда не
-освобождаются).
+контроллер хранит таблицу. Сильный `self` в замыкании замкнул бы круг:
+контроллер держит `tableView`, та — ячейку, ячейка — замыкание, а
+замыкание — снова контроллер. Это и есть *retain cycle*: кольцо сильных
+ссылок, из которого никто не освободится. Объектов в нём может быть два,
+а может, как здесь, четыре.
 
 После переключения хранилище позовёт наблюдателей, `reloadGroups()`
 перерисует таблицу, и кнопка покажет новое состояние.
@@ -1578,9 +1596,12 @@ extension TodoListViewController {
 }
 ```
 
+Лист настраиваем у `nav`, а не у `editor`, потому что показываем
+(`present`) именно `nav`: редактор лежит внутри него.
+
 **`sheetPresentationController`** (iOS 15+) — настройки листа. Это
-объект класса `UISheetPresentationController → UIPresentationController
-→ NSObject`: не view и не view controller, а «управляющий показом»
+объект класса `UISheetPresentationController : UIPresentationController
+: NSObject`: не view и не view controller, а «управляющий показом»
 (глава 0, раздел 0.6). Он не `nil`, потому что у view controller'а
 `modalPresentationStyle` по умолчанию — лист (`.automatic`: form sheet
 в iOS 18+, page sheet раньше), а не `.fullScreen`.
@@ -1605,10 +1626,10 @@ extension TodoListViewController {
 
 **Меню фильтра.** `UIBarButtonItem(image:menu:)` (iOS 14+) — кнопка в
 навигационной панели, которая по тапу сразу открывает меню.
-`UIBarButtonItem` — не view (`UIBarButtonItem → UIBarItem →
+`UIBarButtonItem` — не view (`UIBarButtonItem : UIBarItem :
 NSObject`), а описание кнопки: у него нет `frame` и `addSubview`,
 рисует его сама панель. Кладём мы его в `navigationItem` — свойство
-нашего view controller'а (`UINavigationItem → NSObject`), а
+нашего view controller'а (`UINavigationItem : NSObject`), а
 `UINavigationBar` лишь показывает элементы верхнего экрана стопки
 (глава 0, разделы 0.6 и 0.8).
 `UIAction` — пункт меню; `state: .on` рисует галочку у текущего
@@ -1810,7 +1831,7 @@ extension TodoEditorViewController {
 
 **Кнопка «Сохранить» выключена, пока название пустое.**
 `titleField.addAction(_:for:)` есть у поля потому, что `UITextField` —
-`UIControl` (`UITextField → UIControl → UIView`): у него target-action
+`UIControl` (`UITextField : UIControl : UIView`): у него target-action
 и события вроде `.editingChanged`. У `UITextView` и `UILabel` такого
 нет — они наследуют `UIView` напрямую (точнее, `UITextView` — через
 `UIScrollView`), и события от них получают через делегат (глава 0,

@@ -73,15 +73,17 @@ final class FeedViewController: UITableViewController {
 вставлять в иерархию view руками. Сам scroll view и становится ему superview
 (замер: после присваивания `refreshControl.superview` — `UITableView`).
 
-`UIRefreshControl` — это `UIControl` (`UIRefreshControl → UIControl → UIView`,
+`UIRefreshControl` — это `UIControl` (`UIRefreshControl : UIControl : UIView`,
 глава 0, раздел 0.4). Отсюда и `addAction(_:for:)`, и событие
 `.valueChanged` — тот же механизм target-action, что у `UIButton` или
 `UISwitch`; документация прямо советует слушать именно `.valueChanged`.
 
 `.valueChanged` — событие «пользователь дотянул, пора обновлять». Контрол к
 этому моменту уже крутится сам (`isRefreshing == true`). Обратное неверно:
-`beginRefreshing()` только переводит контрол в состояние «обновляется» и
-показывает индикатор — по документации его вызывают, когда обновление
+`beginRefreshing()` только переводит контрол в состояние «обновляется».
+Таблицу он не прокручивает, и индикатор остаётся спрятанным над первой
+строкой; чтобы его увидели, сдвинь список сам через
+`setContentOffset(_:animated:)` на высоту контрола. По документации метод вызывают, когда обновление
 запустило что-то внешнее (таймер, кнопка), а саму загрузку в этом случае
 стартуешь ты.
 
@@ -168,7 +170,8 @@ private func loadMore() {
                 tableView.insertRows(at: paths, with: .automatic)
             }
         } catch {
-            // Сеть упала — hasMore не трогаем: новый скролл попробует снова.
+            // hasMore не трогаем и даём явную кнопку повтора.
+            showRetryFooter()
         }
     }
 }
@@ -211,8 +214,23 @@ private func loadMore() {
 - **Триггер на последней строке** (`count - 1`) — пользователь упирается в
   конец списка и ждёт. Запас в несколько строк убирает паузу.
 - **При ошибке `hasMore = false`** — лента «кончилась» из-за одного сбоя сети.
-  Ошибку показываем (например, строкой-футером «Не удалось загрузить.
-  Повторить»), а `hasMore` не трогаем.
+- **При ошибке ничего не показали.** Кажется, что повтор случится сам, «при
+  следующей прокрутке». Не случится: `willDisplay` приходит только для
+  **новых** ячеек, а человек уже стоит в конце списка. Поэтому `catch`
+  ставит под списком кнопку:
+
+```swift
+private func showRetryFooter() {
+    let retry = UIAction(title: "Не удалось загрузить. Повторить") { [weak self] _ in
+        self?.tableView.tableFooterView = nil
+        self?.loadMore()
+    }
+    let button = UIButton(configuration: .plain(), primaryAction: retry)
+    button.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 56)
+    tableView.tableFooterView = button
+}
+```
+
 - **Смешали `reload` и `loadMore`.** Если пользователь потянул обновление,
   пока грузилась страница 5, ответ страницы 5 допишется к свежему списку
   после страницы 1. Надёжное решение — хранить `Task` загрузки и отменять его
@@ -287,6 +305,7 @@ final class SkeletonView: UIView {
         animation.toValue = [1, 1.5, 2]
         animation.duration = 1.2
         animation.repeatCount = .infinity
+        animation.isRemovedOnCompletion = false      // пережить уход в фон
         gradient.add(animation, forKey: "shimmer")
     }
 
@@ -322,7 +341,7 @@ final class SkeletonView: UIView {
 на прямоугольнике любой ширины и даже переживает поворот экрана.
 
 `layoutSubviews` + `CATransaction.setDisableActions(true)` — `CALayer` — не
-view (`CALayer → NSObject`, глава 0, раздел 0.8) и в Auto Layout не
+view (`CALayer : NSObject`, глава 0, раздел 0.8) и в Auto Layout не
 участвует, поэтому размер отдельного слоя обновляем руками при каждой
 раскладке. А у отдельного (не «своего» для view) слоя любое изменение
 `frame` по умолчанию **неявно анимируется** за 0,25 секунды: блик бы
@@ -335,7 +354,9 @@ view — делегат своего слоя и вне `UIView.animate` отв�
 
 `didMoveToWindow` — когда view снят с экрана (ячейку переиспользовали, экран
 закрыли), Core Animation удаляет его анимации. Перезапуск при появлении в
-окне возвращает блик.
+окне возвращает блик. Когда приложение уходит в фон, система тоже снимает
+анимации, но `didMoveToWindow` при возврате не придёт: view из окна не
+уходил. От этого случая защищает `isRemovedOnCompletion = false`.
 
 `UIAccessibility.isReduceMotionEnabled` — у пользователя включено
 «Настройки → Универсальный доступ → Движение → Уменьшение движения». Людям с
@@ -468,9 +489,9 @@ final class PhotoCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        contentView.backgroundColor = .secondarySystemFill    // заглушка, пока грузим
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
-        imageView.backgroundColor = .secondarySystemFill      // заглушка, пока грузим
         imageView.frame = contentView.bounds
         imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         contentView.addSubview(imageView)
@@ -515,8 +536,9 @@ A, пользователь пролистал, та же ячейка тепе�
   права трогать ячейку.
 
 `imageView.alpha = 0` + `UIView.animate(withDuration: 0.25) { alpha = 1 }` —
-картинка проявляется за четверть секунды поверх серой заливки
-`secondarySystemFill`.
+картинка проявляется за четверть секунды поверх серой заливки. Заливка
+стоит на `contentView`, а не на самом `imageView`: `alpha = 0` прячет view
+целиком, вместе с его фоном, и заглушки не было бы видно.
 
 `Task { [weak self] in ... }` создан внутри класса ячейки, а весь код книги
 живёт на главном потоке (MainActor по умолчанию) — задача **наследует**
@@ -766,7 +788,7 @@ extension UIViewController {
 `UINavigationController`, навигационная панель **не** закрыта — кнопка
 «Назад» останется нажимаемой. Если это недопустимо, клади overlay в
 `navigationController?.view` или в окно (`view.window`). Окно — это тоже view
-(`UIWindow → UIView → UIResponder`, глава 0, раздел 0.7), просто корень
+(`UIWindow : UIView : UIResponder`, глава 0, раздел 0.7), просто корень
 дерева: `addSubview` у него работает как у любой другой view, и z-порядок
 тот же — кто добавлен позже, тот выше. Overlay, положенный в окно поверх
 `rootViewController.view`, накрывает весь экран приложения вместе с

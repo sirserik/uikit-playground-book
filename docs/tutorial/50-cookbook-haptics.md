@@ -49,8 +49,8 @@ haptic.impactOccurred(intensity: 0.6)
 знает, какой именно «удар» воспроизвести. `impactOccurred()` —
 «удар произошёл, сыграй».
 
-Это не view и не контрол: `UIImpactFeedbackGenerator →
-UIFeedbackGenerator → NSObject` (цепочка снята на симуляторе; глава 0,
+Это не view и не контрол: `UIImpactFeedbackGenerator :
+UIFeedbackGenerator : NSObject` (цепочка снята на симуляторе; глава 0,
 раздел 0.8). Генератор никуда не добавляют в иерархию и ничем не
 рисуют — просто держат объект и зовут метод. Сам `UIFeedbackGenerator`
 — абстрактный класс: документация прямо просит не создавать его
@@ -186,10 +186,10 @@ final class HapticEngine {
         guard supportsHaptics else { return }
         do {
             let engine = try CHHapticEngine()
-            engine.resetHandler = { [weak engine] in
-                try? engine?.start()
+            engine.resetHandler = { @Sendable [weak self] in
+                Task { @MainActor in try? self?.engine?.start() }
             }
-            engine.stoppedHandler = { reason in
+            engine.stoppedHandler = { @Sendable reason in
                 print("Haptic engine stopped: \(reason.rawValue)")
             }
             try engine.start()
@@ -226,8 +226,11 @@ final class HapticEngine {
 - `CHHapticEngine` — связь приложения с моторчиком. Без запущенного
   движка узор не сыграть.
 - `resetHandler` — система перезапустила свой сервер отдачи (такое
-  бывает); движок нужно запустить снова. `[weak engine]` — чтобы
-  замыкание, которое хранит сам движок, не держало его сильной ссылкой.
+  бывает); движок нужно запустить снова. `[weak self]` — чтобы
+  замыкание, которое хранит движок, не держало наш объект. Core Haptics
+  зовёт оба обработчика **не** на главном потоке. Поэтому на них стоит
+  `@Sendable`, а запуск уходит на главный поток через `Task`. Без этого
+  приложение упало бы при первом же звонке.
 - `stoppedHandler` — движок остановили: звонок, уход приложения в фон.
   Это нормальная часть жизни движка, поэтому в `playCustom()` перед
   проигрыванием мы на всякий случай вызываем `engine.start()` — для
@@ -286,11 +289,17 @@ final class HapticSlider: UISlider {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        addTarget(self, action: #selector(syncTick), for: .touchDown)
         addTarget(self, action: #selector(check), for: .valueChanged)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) не используется")
+    }
+
+    // Палец лёг: запоминаем засечку, чтобы не щёлкнуть зря.
+    @objc private func syncTick() {
+        lastTick = (value * 20).rounded()
     }
 
     @objc private func check() {
@@ -310,7 +319,7 @@ final class HapticSlider: UISlider {
 Отдача срабатывает только при **смене** засечки, а не на каждое
 событие `valueChanged` (их при перетаскивании десятки в секунду).
 
-`required init?(coder:)` обязателен: `UISlider → UIControl → UIView`,
+`required init?(coder:)` обязателен: `UISlider : UIControl : UIView`,
 а `UIView` реализует протокол `NSCoding` и объявляет `init?(coder:)`
 как `required` (глава 0, разделы 0.3 и 0.9). Как только ты написал
 свой назначенный `init(frame:)`, компилятор требует явно написать и

@@ -11,7 +11,9 @@
   `CAShapeLayer` — это `CGColor`, и при переключении темы они
   остаются прежними (почему — в главе 35.6). Поэтому каждый
   компонент ниже сам обновляет такие цвета.
-- **Бесконечные анимации слоя снимаются**, когда view уходит из окна.
+- **Бесконечные анимации слоя снимаются** в двух случаях: view ушёл из окна
+  или приложение ушло в фон. От второго спасает
+  `isRemovedOnCompletion = false`, от первого — запуск в нужном месте.
   Замер: пульсирующей точке убрали и вернули родителя — список
   анимаций слоя стал пустым, точка замерла. Поэтому анимации
   запускаются в `didMoveToWindow()`, а не один раз в `init`.
@@ -40,7 +42,8 @@ final class OnlineDotView: UIView {
         layer.borderWidth = 2
         updateBorder()
         if #available(iOS 17, *) {
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            registerForTraitChanges(
+                UITraitCollection.systemTraitsAffectingColorAppearance) { (self: Self, _) in
                 self.updateBorder()
             }
         }
@@ -147,6 +150,7 @@ final class TypingIndicatorView: UIView {
             animation.duration = 0.5
             animation.autoreverses = true
             animation.repeatCount = .infinity
+            animation.isRemovedOnCompletion = false   // иначе замрёт после фона
             animation.beginTime = CACurrentMediaTime() + Double(i) * 0.15
             dot.layer.add(animation, forKey: "bounce")
         }
@@ -178,13 +182,16 @@ final class TypingIndicatorView: UIView {
 На вкладке таб-бара бейдж встроенный:
 
 ```swift
-// внутри экрана, который сидит на вкладке
+// На вкладке лежит навигационный контроллер, значит, бейдж — его:
+navigationController?.tabBarItem.badgeValue = "3"
+navigationController?.tabBarItem.badgeColor = .systemRed
+
+// Экран лежит на вкладке сам, без навигации:
 tabBarItem.badgeValue = "3"
-tabBarItem.badgeColor = .systemRed
 ```
 
 `tabBarItem` — свойство **view controller'а**, а не панели: класс
-`UITabBarItem` наследует `UIBarItem → NSObject`, это не view, а описание
+`UITabBarItem` наследует `UIBarItem : NSObject`, это не view, а описание
 вкладки (глава 0, разделы 0.6 и 0.8). Панель `UITabBar` лишь показывает эти
 объекты: `tabBarController?.tabBar.items?[0]` — тот же самый экземпляр, что
 `viewControllers[0].tabBarItem` (проверено на симуляторе: `===` даёт `true`),
@@ -335,7 +342,8 @@ final class CircularProgressView: UIView {
         isAccessibilityElement = true
         accessibilityLabel = "Прогресс"
         if #available(iOS 17, *) {
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            registerForTraitChanges(
+                UITraitCollection.systemTraitsAffectingColorAppearance) { (self: Self, _) in
                 self.updateColors()
             }
         }
@@ -381,7 +389,7 @@ final class CircularProgressView: UIView {
 Поэтому `fillColor = UIColor.clear.cgColor` в цикле обязателен — иначе
 вместо кольца получится чёрный диск.
 
-`CAShapeLayer → CALayer → NSObject` — это не view: слой не участвует в
+`CAShapeLayer : CALayer : NSObject` — это не view: слой не участвует в
 Auto Layout, не получает касаний и не знает про `traitCollection`
 (глава 0, раздел 0.8). Отсюда две особенности класса выше: геометрию слоёв
 мы считаем сами в `layoutSubviews()`, а цвета обновляем по трейтам view,
@@ -408,8 +416,9 @@ Auto Layout, не получает касаний и не знает про `tra
 геометрию, и UIKit не обещает вызывать его при смене темы. Для них
 отдельный `updateColors()` с подпиской на изменение трейтов.
 
-Бесплатный бонус: `progressLayer` — самостоятельный слой, не слой
-какого-то view. У таких слоёв смена свойства анимируется
+Бесплатный бонус: `progressLayer` мы создали сами и добавили через
+`addSublayer`. Он не хранится в свойстве `layer` ни у одного view. У таких
+слоёв смена свойства анимируется
 автоматически (так называемая **неявная анимация**; длительность берётся
 из `CATransaction.animationDuration()`, по умолчанию 0,25 с). У
 `view.layer` этого нет: UIKit отключает неявные анимации собственного
@@ -443,8 +452,20 @@ final class ContentStateView: UIView {
         didSet { update() }
     }
 
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        // расстановка — constraints, как в уроке 6
+        [contentView, emptyView, errorView, spinner].forEach(addSubview)
+        update()        // didSet не вызывается для начального значения
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
     private func update() {
-        if state == .loading { spinner.startAnimating() } else { spinner.stopAnimating() }
+        switch state {
+        case .loading: spinner.startAnimating()
+        case .loaded, .error, .empty: spinner.stopAnimating()
+        }
         emptyView.isHidden = state != .empty
         errorView.isHidden = state != .error
         contentView.isHidden = state != .loaded
@@ -586,7 +607,7 @@ pageControl.addAction(UIAction { [weak pageControl] _ in
 
 `UIPageControl` — ряд точек «страница N из M» под листаемым
 контентом. В отличие от `UIProgressView` и спиннера это **контрол**
-(`UIPageControl → UIControl → UIView`, глава 0, раздел 0.4): тап по точкам
+(`UIPageControl : UIControl : UIView`, глава 0, раздел 0.4): тап по точкам
 меняет `currentPage` и посылает событие `.valueChanged`, которое ловят
 через target-action или `addAction(_:for:)` (iOS 14+). Протягивание по
 точкам — **continuous interaction** (iOS 14+): если зажать палец и вести в

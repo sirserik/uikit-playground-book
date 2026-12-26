@@ -23,10 +23,10 @@
 `resignFirstResponder()` — отпустить, после чего клавиатура уедет.
 
 Два поля ввода устроены по-разному, и это видно по API. `UITextField`
-— контрол (`UITextField → UIControl → UIView`), поэтому у него есть
+— контрол (`UITextField : UIControl : UIView`), поэтому у него есть
 target-action: `addAction(_:for:)`, события `.editingChanged` и
 `.editingDidEnd`. `UITextView` — не контрол, а scroll view
-(`UITextView → UIScrollView → UIView`): событий `UIControl.Event` у
+(`UITextView : UIScrollView : UIView`): событий `UIControl.Event` у
 него нет, об изменениях сообщает делегат `UITextViewDelegate`
 (подробно — глава 0, разделы 0.4 и 0.5).
 
@@ -143,7 +143,8 @@ final class LoginFormViewController: UIViewController {
     }
 
     private func updateSubmitState() {
-        let emailOk = isValidEmail(emailField.text ?? "")
+        let email = (emailField.text ?? "").trimmingCharacters(in: .whitespaces)
+        let emailOk = isValidEmail(email)
         let passwordOk = (passwordField.text ?? "").count >= 8
         submitButton.isEnabled = emailOk && passwordOk
     }
@@ -240,7 +241,7 @@ final class PasswordField: UITextField {
 enum PhoneFormatter {
     /// Десять цифр номера после кода страны.
     static func nationalDigits(from raw: String) -> String {
-        var digits = raw.filter(\.isNumber)
+        var digits = raw.filter { $0.isASCII && $0.isNumber }
         if raw.hasPrefix("+7") {
             digits.removeFirst()                  // «7» из «+7» — это код страны
         } else if digits == "8" {
@@ -271,7 +272,7 @@ enum PhoneFormatter {
         let text = current as NSString
         var range = range
         let removed = text.substring(with: range)
-        if replacement.isEmpty, range.length > 0, !removed.contains(where: \.isNumber) {
+        if replacement.isEmpty, range.length > 0, !removed.contains(where: { $0.isASCII && $0.isNumber }) {
             // Стёрли только разделитель («)», «-», пробел) — сотрём и цифру перед ним.
             let head = text.substring(to: range.location) as NSString
             let lastDigit = head.rangeOfCharacter(from: .decimalDigits, options: .backwards)
@@ -294,8 +295,9 @@ enum PhoneFormatter {
 - Текст начинается с «+7» (в поле уже есть маска) — первая цифра
   «7» — это код страны, убираем её.
 - Поле было пустым, и человек нажал «8» — по привычке, как при звонке
-  по Казахстану или России с «восьмёрки». Эту «8» не считаем цифрой
-  номера.
+  с «восьмёрки». Эту «8» не считаем цифрой номера. В Казахстане это верно:
+  коды там начинаются с 7. Для российских кодов на 8 (800, 812) убери эту
+  ветку, иначе такой номер не набрать.
 - Вставили номер целиком, 11 цифр, начинается с 7 или 8 («8 701 123 45
   67» из заметок) — отрезаем первую цифру.
 - `prefix(10)` — номер после кода страны содержит ровно 10 цифр,
@@ -358,6 +360,9 @@ final class PhoneField: UITextField, UITextFieldDelegate {
 диапазон, вот новый текст — применить?». Мы считаем результат сами,
 записываем его в поле и отвечаем `false`: «сам не меняй, я уже всё
 сделал».
+
+Поле — делегат **самого себя**, а делегат у поля один. Напишешь снаружи
+`phoneField.delegate = self` — маска молча отключится.
 
 Две строки после записи текста легко забыть:
 
@@ -615,10 +620,11 @@ final class WizardViewController: UIViewController {
 другому; семейство контейнеров — глава 0, раздел 0.6. Он встроен в
 мастер как **дочерний контроллер** (child view controller):
 `addChild`, добавить его view, прибить ограничениями,
-`didMove(toParent:)`. Эти шаги обязательны — без `addChild`
-дочерний экран не получает событий жизненного цикла (`viewWillAppear`
-и другие), потому что UIKit пересылает их только по цепочке
-`parent → children`.
+`didMove(toParent:)`. Эти шаги обязательны. Без `addChild` у
+дочернего экрана `parent` и `navigationController` равны `nil`: он не
+сможет открыть следующий экран и не узнает о повороте. Методы появления
+(`viewWillAppear` и другие) в iOS 26.5 приходят и так, мы проверили, но
+Apple этого не обещает.
 
 Обрати внимание: у `pageVC` **нет источника данных** (`dataSource`).
 Документация к этому свойству говорит прямо: если оно `nil`, навигация
@@ -631,8 +637,18 @@ final class WizardViewController: UIViewController {
 полоса заполнена на четверть, на последнем `4 / 4 = 1` — полностью.
 
 Каждый шаг — отдельный экран со своей проверкой полей. Кнопка «Далее»
-внутри шага вызывает мастер через замыкание или делегата:
-`step.onNext = { [weak wizard] in wizard?.goNext() }`.
+внутри шага вызывает замыкание. Сам шаг про мастер не знает, связывает их
+тот, кто создаёт обоих:
+
+```swift
+final class NameStepViewController: UIViewController {
+    var onNext: (() -> Void)?      // кнопка «Далее» вызывает onNext?()
+}
+
+let step = NameStepViewController()
+let wizard = WizardViewController(pages: [step, phoneStep])
+step.onNext = { [weak wizard] in wizard?.goNext() }
+```
 
 ## 30.8 Save as draft
 
@@ -650,6 +666,7 @@ final class ReportViewController: UIViewController, UITextViewDelegate {
     private static let draftKey = "draft.report"
     private let textView = UITextView()
     private var saveWorkItem: DispatchWorkItem?
+    private var isSubmitted = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -672,7 +689,7 @@ final class ReportViewController: UIViewController, UITextViewDelegate {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         saveWorkItem?.cancel()
-        saveDraft()
+        if !isSubmitted { saveDraft() }
     }
 
     private func saveDraft() {
@@ -682,6 +699,7 @@ final class ReportViewController: UIViewController, UITextViewDelegate {
     }
 
     func didSubmitSuccessfully() {
+        isSubmitted = true
         saveWorkItem?.cancel()
         UserDefaults.standard.removeObject(forKey: Self.draftKey)
     }
@@ -698,6 +716,8 @@ final class ReportViewController: UIViewController, UITextViewDelegate {
 - `Codable` — черновик превращается в JSON (`JSONEncoder`) и обратно
   (`JSONDecoder`). `UserDefaults` хранит получившиеся байты (`Data`).
 - `didSubmitSuccessfully` — после успешной отправки черновик удаляем.
+  Флаг `isSubmitted` нужен потому, что экран после этого закроется, и
+  `viewWillDisappear` записал бы черновик обратно.
   Иначе в другой раз форма откроется со старым, уже отправленным
   текстом.
 - `super.viewDidLoad()` — не пропускай вызов родителя в методах
@@ -715,7 +735,7 @@ final class ReportViewController: UIViewController, UITextViewDelegate {
 
 С iOS 15 у каждой view есть **направляющая клавиатуры**
 (`keyboardLayoutGuide`). Это не view, а layout guide — объект класса
-`UIKeyboardLayoutGuide → UITrackingLayoutGuide → UILayoutGuide →
+`UIKeyboardLayoutGuide : UITrackingLayoutGuide : UILayoutGuide :
 NSObject` (цепочка снята на симуляторе): невидимый прямоугольник с
 якорями, к которым можно привязывать констрейнты (о layout guide —
 глава 0, раздел 0.3). Пока клавиатура пристыкована к нижнему краю
@@ -747,6 +767,8 @@ final class AddressFormViewController: UIViewController {
 
             stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 16),
             stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -16),
+            scrollView.contentLayoutGuide.widthAnchor.constraint(
+                equalTo: scrollView.frameLayoutGuide.widthAnchor),
             stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -16),
         ])
@@ -769,8 +791,9 @@ final class AddressFormViewController: UIViewController {
 
 - `stack` прибит к `contentLayoutGuide` сверху и снизу — это задаёт
   высоту прокручиваемого содержимого.
-- По бокам — к `frameLayoutGuide` (видимой рамке скролла): ширина
-  содержимого равна ширине экрана, горизонтальной прокрутки нет.
+- По бокам — к `frameLayoutGuide` (видимой рамке скролла).
+- Ширина содержимого равна ширине рамки: вбок форма не ездит. Без этой
+  строки ширина содержимого — ноль, и UIKit не докрутит форму к полю.
 - `keyboardDismissMode = .interactive` — клавиатуру можно «утащить»
   вниз пальцем, прокручивая форму, как в «Сообщениях».
 
@@ -780,12 +803,34 @@ final class AddressFormViewController: UIViewController {
 что-то своё (например, подсказку под полем), докрути вручную:
 
 ```swift
+private weak var activeField: UITextField?
+
+// в viewDidLoad:
+NotificationCenter.default.addObserver(
+    self, selector: #selector(keyboardWillShow),
+    name: UIResponder.keyboardWillShowNotification, object: nil)
+
 func textFieldDidBeginEditing(_ textField: UITextField) {
-    let rect = textField.convert(textField.bounds, to: scrollView)
+    activeField = textField
+    revealActiveField()        // клавиатура уже открыта, перешли в другое поле
+}
+
+@objc private func keyboardWillShow() {
+    view.layoutIfNeeded()      // скролл уже сжат под клавиатуру
+    revealActiveField()
+}
+
+private func revealActiveField() {
+    guard let field = activeField else { return }
+    let rect = field.convert(field.bounds, to: scrollView)
         .insetBy(dx: 0, dy: -40)
     scrollView.scrollRectToVisible(rect, animated: true)
 }
 ```
+
+Зачем два места. При первом касании `textFieldDidBeginEditing` приходит
+**раньше**, чем клавиатура сжала скролл: поле ещё видно, докручивать
+нечего. Поэтому повторяем расчёт, когда клавиатура выезжает.
 
 `convert(_:to:)` переводит рамку поля в координаты скролла.
 `insetBy(dx: 0, dy: -40)` **расширяет** прямоугольник на 40 точек
@@ -1002,7 +1047,8 @@ repeatField.textContentType = .newPassword
 repeatField.isSecureTextEntry = true
 repeatField.returnKeyType = .done
 
-let canSubmit = isValidEmail(emailField.text ?? "")
+let email = (emailField.text ?? "").trimmingCharacters(in: .whitespaces)
+let canSubmit = isValidEmail(email)
     && (passwordField.text ?? "").count >= 8
     && passwordField.text == repeatField.text
 ```

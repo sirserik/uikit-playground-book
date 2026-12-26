@@ -91,14 +91,14 @@ final class ProductsViewController: UITableViewController {
 навигационную панель через `navigationItem.searchController` можно с
 iOS 11.
 
-Кто здесь кто. `UISearchController → UIViewController` — это view
+Кто здесь кто. `UISearchController : UIViewController` — это view
 controller, а не view: своей рамки на экране у него нет, он управляет
 показом результатов и владеет строкой поиска `searchBar`. Сама строка —
-`UISearchBar → UIView`: view, но **не** `UIControl`, поэтому у неё нет
+`UISearchBar : UIView`: view, но **не** `UIControl`, поэтому у неё нет
 `addAction(_:for:)` и target-action, а о событиях она сообщает только
 через `UISearchBarDelegate`. Поле ввода внутри строки —
 `searchBar.searchTextField` (iOS 13+), класс
-`UISearchTextField → UITextField → UIControl`: вот у него `addAction`
+`UISearchTextField : UITextField : UIControl`: вот у него `addAction`
 уже есть. Лестница классов целиком — глава 0, разделы 0.4 и 0.6.
 
 **Минимальный код.**
@@ -204,8 +204,7 @@ view controller'ов до первого, у кого `definesPresentationContex
   `searchResultsController: nil` (или проект собран со старым SDK, где
   это значение по умолчанию) — таблица под затемнением, строки не
   нажимаются.
-- **Поиск с учётом регистра и диакритики.** `contains` ищет
-  побайтово-точно: `"Apple"` не находит `"apple"`, `"cafe"` не находит
+- **Поиск с учётом регистра и диакритики.** `contains` сравнивает символы как есть: `"Apple"` не находит `"apple"`, `"cafe"` не находит
   `"café"`. Бери `localizedStandardContains` или
   `range(of:options: [.caseInsensitive, .diacriticInsensitive])`.
 - **Тяжёлая фильтрация на каждое нажатие.** На паре сотен строк это
@@ -537,8 +536,8 @@ func makeChipsLayout() -> UICollectionViewFlowLayout {
 `sectionInset` — поля по краям: первая таблетка начнётся в 16 точках
 от левого края экрана, как и текст в ячейках таблицы.
 
-Сама таблетка — ячейка коллекции. `UICollectionViewCell →
-UICollectionReusableView → UIView`: это view, которую коллекция
+Сама таблетка — ячейка коллекции. `UICollectionViewCell :
+UICollectionReusableView : UIView`: это view, которую коллекция
 переиспользует, а своё содержимое кладут в её `contentView` (глава 0,
 раздел 0.5).
 
@@ -550,7 +549,6 @@ final class ChipCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.layer.cornerRadius = 16
         titleLabel.font = .preferredFont(forTextStyle: .subheadline)
         titleLabel.adjustsFontForContentSizeCategory = true
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(scale: .small)
@@ -571,6 +569,11 @@ final class ChipCell: UICollectionViewCell {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        contentView.layer.cornerRadius = contentView.bounds.height / 2
+    }
+
     func configure(title: String, isActive: Bool) {
         titleLabel.text = title
         iconView.image = UIImage(systemName: isActive ? "xmark.circle.fill" : "chevron.down")
@@ -590,9 +593,9 @@ final class ChipCell: UICollectionViewCell {
   по цепочке ограничений «дотянуться» от краёв ячейки до содержимого,
   иначе ему не из чего вычислить ширину.
 - Высота на числах: у шрифта `subheadline` при стандартном размере
-  текста строка около 20 точек, плюс 6 сверху и 6 снизу — таблетка
-  высотой около 32 точек. `cornerRadius = 16` — половина высоты, края
-  получаются полукруглыми.
+  текста строка 18 точек, плюс 6 сверху и 6 снизу — таблетка высотой 30.
+  Радиус считаем в `layoutSubviews` как половину высоты: с крупным
+  шрифтом таблетка вырастет, и постоянное число дало бы уже не полукруг.
 - `preferredFont(forTextStyle:)` и `adjustsFontForContentSizeCategory`
   — поддержка **Dynamic Type**: если человек в настройках увеличил
   шрифт, таблетка вырастет вместе с текстом.
@@ -638,6 +641,63 @@ final class ChipsController: NSObject, UICollectionViewDelegate {
 Значение есть — тап сбрасывает фильтр, таблетка перерисовывается, а
 выдача пересчитывается. `displayTitle` показывает на таблетке
 выбранное значение, а пока его нет — название фильтра.
+
+Осталось показать таблетки: коллекция спрашивает содержимое у источника
+данных, а создаёт её экран.
+
+```swift
+extension ChipsController: UICollectionViewDataSource {
+    func collectionView(_ collectionView: UICollectionView,
+                        numberOfItemsInSection section: Int) -> Int {
+        chips.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView,
+                        cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(
+            withReuseIdentifier: ChipCell.reuseID, for: indexPath)
+        let chip = chips[indexPath.item]
+        (cell as? ChipCell)?.configure(title: chip.displayTitle,
+                                       isActive: chip.value != nil)
+        return cell
+    }
+}
+
+final class ChipsScreen: UIViewController {
+    private let chipsController = ChipsController()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let row = UICollectionView(frame: .zero,
+                                   collectionViewLayout: makeChipsLayout())
+        row.register(ChipCell.self, forCellWithReuseIdentifier: ChipCell.reuseID)
+        row.showsHorizontalScrollIndicator = false
+        row.dataSource = chipsController
+        row.delegate = chipsController
+        chipsController.onChange = { [weak self] in self?.applyFilter() }
+
+        row.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(row)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: safe.topAnchor),
+            row.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            row.heightAnchor.constraint(equalToConstant: 48),
+        ])
+    }
+
+    private func applyFilter() {
+        // оставить товары, у которых бренд равен chipsController.chips[0].value;
+        // nil значит «любой»
+    }
+}
+```
+
+`chipsController` лежит в свойстве экрана: коллекция держит `dataSource` и
+`delegate` слабо, и без свойства он исчез бы сразу. Высота 48 обязательна:
+у коллекции нет собственного размера, без правила она нулевая.
 
 **Частые ошибки.**
 
@@ -708,25 +768,23 @@ final class SortableViewController: UIViewController {
 }
 ```
 
-**Action sheet** — список действий, который выезжает снизу экрана.
-Хорош для 3–6 вариантов: больше — и список начнёт прокручиваться.
+**Action sheet** — список действий. До iOS 26 на iPhone он выезжает снизу
+экрана. На iOS 26 — вырастает облачком прямо из кнопки, как на iPad. Хорош для 3–6 вариантов: больше — и список начнёт прокручиваться.
 
 Цикл по `Sort.allCases` добавляет по кнопке на каждый вариант.
-Кнопка со стилем `.cancel` («Отмена») встаёт отдельно, внизу — iOS
-ставит её туда сама, в каком бы порядке ты ни добавлял кнопки.
+Кнопку со стилем `.cancel` («Отмена») iOS располагает сама, в каком бы
+порядке ты ни добавлял кнопки: до iOS 26 — отдельно внизу, а в облачке
+iOS 26 не рисует вовсе, его закрывают тапом мимо.
 
 Две строки с `popoverPresentationController` обязательны. На iPad
 action sheet показывается не снизу, а **поповером** — облачком со
 стрелкой, указывающей на кнопку. Облачку нужно знать, откуда
 расти: `sourceView` — view-источник, `sourceRect` — прямоугольник в
-его координатах (здесь — вся кнопка). Без этих строк на iPad
-приложение **упадёт** при показе. На iPhone объект тоже есть: у
-action sheet стиль показа `.popover` (у свежего `UIAlertController`
-со стилем `.actionSheet` свойство `modalPresentationStyle` читается
-как `.popover`, проверено на iOS 26.5), просто в компактной ширине
-UIKit адаптирует поповер в лист, выезжающий снизу, и источник ему не
-нужен. Поэтому строки безвредны на любом устройстве, а `?.` страхует
-на случай, если стиль кто-то сменил.
+его координатах (здесь — вся кнопка). На iPad с iOS до 26 без этих
+строк приложение **падало** при показе. На iPhone с iOS 26 от них зависит,
+откуда список появится: мы проверили, без источника он встаёт по центру
+экрана. На iPhone со старой iOS строки ничего не меняют. Поэтому пиши их
+всегда.
 
 У `UIAlertAction` нет публичного способа поставить галочку у текущего
 варианта. Встречается совет `setValue(true, forKey: "checked")` — это
@@ -756,7 +814,7 @@ extension SortableViewController {
 
 `UIAction` — пункт меню с заголовком и замыканием. Свойство `state`
 со значением `.on` рисует у пункта галочку. И `UIAction`, и `UIMenu` —
-не view и не контролы (`UIAction → UIMenuElement → NSObject`): это
+не view и не контролы (`UIAction : UIMenuElement : NSObject`): это
 описание пункта, а рисует и показывает его кнопка (глава 0, раздел 0.8).
 
 `showsMenuAsPrimaryAction = true` — меню открывается обычным тапом по
@@ -1011,7 +1069,7 @@ cell.contentConfiguration = content
 
 - **`UISearchController`** — view controller, а не view; его строка
   `UISearchBar` — view, но не `UIControl` (события — только через
-  делегат), поле ввода внутри — `UISearchTextField → UITextField`.
+  делегат), поле ввода внутри — `UISearchTextField : UITextField`.
 - **`UISearchController`** встраивается в `navigationItem.searchController`
   (табличка принадлежит view controller'у); с
   `searchResultsController: nil` фильтруем ту же таблицу и держим
@@ -1032,8 +1090,7 @@ cell.contentConfiguration = content
 - **Filter chips** — горизонтальный collection view; отступ между
   таблетками задаёт `minimumLineSpacing`; активная таблетка отличается
   цветом, значком и признаком `.selected` для VoiceOver.
-- **Сортировка** — action sheet (стиль показа `.popover`; на iPad
-  обязательно `sourceView`, на iPhone поповер сам становится листом)
+- **Сортировка** — action sheet (всегда задавай `sourceView`: на iPad и на iOS 26 список вырастает из него)
   или `UIMenu` с `.singleSelection`, чтобы галочка переезжала сама.
 - **Live search** — отмена прошлой задачи и проверка `isCancelled`
   **после** ответа сервера, иначе старый ответ перетрёт новый.

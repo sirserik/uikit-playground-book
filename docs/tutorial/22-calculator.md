@@ -98,6 +98,12 @@ nonisolated struct CalculatorEngine: Sendable {
         let op: BinaryOp
     }
 
+    private struct BeforeOp: Sendable {
+        let low: Pending?
+        let high: Pending?
+        let value: Double
+    }
+
     static let maxDigits = 12
 
     private var input = "0"               // текст дисплея (внутри всегда с точкой)
@@ -108,6 +114,7 @@ nonisolated struct CalculatorEngine: Sendable {
     private var repeatOperation: Pending? // для повторного «=»
     private var startsNewInput = true     // очередная цифра начнёт новое число
     private var justPressedOp = false     // оператор нажат только что
+    private var beforeOp: BeforeOp?       // полки и число до этого оператора
     private var hasError = false
 
     init() {}
@@ -307,8 +314,9 @@ synchronous nonisolated context». Поэтому каждое расширен�
 
 `input.filter(\.isNumber).count` — считаем только цифры: минус и
 точка в лимит не входят. `"-1234567890.12"` — 14 символов, но
-12 цифр, больше дописать нельзя. Лимит в 12 цифр — это примерно
-столько, сколько `Double` хранит точно (о точности — в 14.4).
+12 цифр, больше дописать нельзя. Лимит в 12 цифр — с запасом
+меньше того, что `Double` хранит точно (15–16 цифр, см. 14.4): в
+запасных разрядах и прячется мусор округления.
 
 **`appendDot`** — точка дважды не ставится: `1..5` даст `1.5`,
 `1.2.3` — `1.23` (вторая точка просто игнорируется). Если точку нажали
@@ -323,20 +331,15 @@ synchronous nonisolated context». Поэтому каждое расширен�
 nonisolated extension CalculatorEngine {
     private mutating func setBinaryOp(_ op: BinaryOp) {
         var value: Double
-        if justPressedOp {
-            // Оператор нажат дважды подряд: забираем то, что положили
-            // прошлым оператором, и переигрываем с новым.
-            if let high = pendingHigh {
-                value = high.lhs
-                pendingHigh = nil
-            } else if let low = pendingLow {
-                value = low.lhs
-                pendingLow = nil
-            } else {
-                value = currentValue
-            }
+        if justPressedOp, let saved = beforeOp {
+            // Оператор нажат дважды подряд: возвращаем полки и число
+            // в состояние до прошлого оператора и переигрываем с новым.
+            pendingLow = saved.low
+            pendingHigh = saved.high
+            value = saved.value
         } else {
             value = currentValue
+            beforeOp = BeforeOp(low: pendingLow, high: pendingHigh, value: value)
         }
 
         if let high = pendingHigh {
@@ -386,9 +389,11 @@ nonisolated extension CalculatorEngine {
 — это уже другая программа.
 
 **Замена оператора.** Если оператор нажат сразу после другого
-(`justPressedOp`), пользователь ошибся клавишей. Прошлый оператор
-положил левое число на полку — забираем его обратно и переигрываем
-с новым. `5 + × 3 =` — это `5 × 3 = 15`. Без этой ветки получилось
+(`justPressedOp`), пользователь ошибся клавишей. Поэтому перед каждым оператором мы
+запоминаем обе полки и число в `beforeOp`. Ошибся — возвращаем всё как
+было и переигрываем с новым оператором. Просто снять с полки последнее
+число мало: в `2 + 3 + × 4` второй «+» уже свернул 2 + 3 в 5, и вышло бы
+5 × 4 = 20 вместо 14. `5 + × 3 =` — это `5 × 3 = 15`. Без этой ветки получилось
 бы `5 + 5 × 3`, потому что «правым числом» для `+` стало бы то же 5.
 
 **`repeatOperation = nil`** — любой новый оператор сбрасывает память
@@ -560,7 +565,7 @@ nonisolated extension CalculatorEngine {
     static func format(_ value: Double) -> String {
         if value == 0 { return "0" }
         let magnitude = abs(value)
-        if magnitude < 1e12 && magnitude >= 1e-8 {
+        if magnitude < 999_999_999_999.5 && magnitude >= 1e-8 {
             return plainFormatter.string(from: NSNumber(value: value)) ?? String(value)
         }
         // Слишком большое или слишком маленькое — пишем как 1.5e20:
@@ -708,6 +713,7 @@ check("7*8=+2=", "58")      // продолжение с результатом
 check("8=2", "2")           // после «=» цифра начинает заново
 check("5++3=", "8")         // замена оператора
 check("2+*3=", "6")
+check("2+3+*4=", "14")      // замена после свёрнутой суммы
 check("5+n3=", "2")         // ± после оператора
 check("2+3=n", "-5")        // ± у результата
 check("1..5", "1.5")        // точка дважды
@@ -730,8 +736,7 @@ swiftc -swift-version 6 CalculatorEngine.swift main.swift -o calc-tests
 
 Программа напечатает «Все проверки прошли». Сломай что-нибудь в
 движке — например, убери ветку `justPressedOp` в `setBinaryOp` — и
-увидишь, какие проверки упали. При проверке этой главы движок прогнан
-на 66 таких сценариях, включая все выше.
+увидишь, какие проверки упали.
 
 `main.swift` — особое имя: код верхнего уровня в нём выполняется как
 программа, без функции `main`. `@MainActor` у `check` нужен из-за
@@ -963,7 +968,7 @@ extension CalculatorViewController {
 Auto Layout: в верхних рядах 4 равные кнопки, в нижнем — одна двойная
 и две обычные, и сетка совпадает.
 
-**Что такое `UIStackView`.** Это `UIView` (`UIStackView →
+**Что такое `UIStackView`.** Это `UIView` (`UIStackView :
 UIView`, глава 0, раздел 0.3), который сам создаёт констрейнты для
 своих *arranged subviews* — «расставленных» view. Список
 `arrangedSubviews` — всегда подмножество `subviews`:
@@ -1107,7 +1112,7 @@ UIKit зовёт его при каждой смене `state`. Ещё у кно
 `UIRefreshControl`, `.editingChanged` — у `UITextField`,
 `.primaryActionTriggered` — «основное действие», одно для любого
 контрола. Вся эта механика (target-action) живёт в `UIControl`:
-`UIButton → UIControl → UIView`, и `addAction`/`addTarget` есть у
+`UIButton : UIControl : UIView`, и `addAction`/`addTarget` есть у
 любого контрола, а у `UILabel` или `UIImageView` их нет — они не
 контролы (глава 0, раздел 0.4). Поэтому в упражнении 14.2 дисплею
 понадобится gesture recognizer, а не действие.
@@ -1195,7 +1200,7 @@ extension CalculatorViewController {
 будто нажал физическую кнопку. `impactOccurred(intensity: 0.6)`
 (iOS 13+) — 60% от полной силы: калькулятор нажимают часто, и полный
 удар на каждую цифру утомляет. Генераторы — не view
-(`UIImpactFeedbackGenerator → UIFeedbackGenerator → NSObject`): это
+(`UIImpactFeedbackGenerator : UIFeedbackGenerator : NSObject`): это
 обычные объекты, которые просят систему дать отклик, и держать их
 можно где угодно (глава 0, раздел 0.8).
 

@@ -6,12 +6,23 @@
 закрыть», кнопки «Поделиться» и «Сохранить».
 
 В главе 16 (Галерея) у нас уже был простой просмотр одного фото с
-зумом. Здесь собираем полную версию из трёх классов:
+зумом. Здесь собираем полную версию. Три главных класса:
 
 - `PhotoViewerViewController` — одна страница: одно фото, зум, жесты;
 - `PhotoPagerViewController` — листание страниц, панель с кнопками,
   счётчик «1 из 3»;
 - `PhotoZoomTransition` — «вырастание» миниатюры в полноэкранное фото.
+
+Ещё два помогают: `PhotoNavigationController` рисует панель с кнопками, а
+`PhotoZoomTransitioningDelegate` выдаёт анимацию перехода.
+
+Кто кого создаёт:
+
+1. Галерея создаёт `PhotoPagerViewController`, заворачивает его в
+   `PhotoNavigationController` и показывает через `present`.
+2. Пейджер создаёт `UIPageViewController` и встраивает его как дочерний.
+3. Страницы `PhotoViewerViewController` тоже создаёт пейджер, в
+   `makeViewer(at:)`. `UIPageViewController` их только листает.
 
 Весь код главы собран в настоящий проект (минимум iOS 15, Swift 6,
 изоляция `MainActor` по умолчанию) и запущен на симуляторе iPhone 16
@@ -38,7 +49,7 @@
 под лупой (`scrollView`): scroll view может увеличивать лист и двигать
 его под лупой.
 
-Как устроен зум внутри. `UIScrollView → UIView` (глава 0, раздел 0.5)
+Как устроен зум внутри. `UIScrollView : UIView` (глава 0, раздел 0.5)
 масштабирует не себя, а **один** свой subview — тот, что делегат вернёт из
 `viewForZooming(in:)`. Scroll view ставит этому view `transform` с нужным
 масштабом и сам пересчитывает `contentSize`. На симуляторе iOS 26.5:
@@ -354,13 +365,15 @@ extension PhotoViewerViewController: UIGestureRecognizerDelegate {
    `gestureRecognizerShouldBegin` решает это до начала жеста.
 3. Прозрачный фон бессмыслен, если под экраном ничего не видно. При
    показе со стилем `.fullScreen` UIKit **убирает** view экрана-источника
-   из иерархии, как только анимация показа закончилась (за это отвечает
-   `shouldRemovePresentersView` у `UIPresentationController`, глава 0,
-   раздел 0.6). Чтобы при смахивании просвечивала галерея, экран
+   из иерархии, как только анимация показа закончилась (за это отвечает `shouldRemovePresentersView` у
+   `UIPresentationController`). Чтобы при смахивании просвечивала галерея, экран
    показывают со стилем `.overFullScreen` — он оставляет источник на месте
    (см. 37.7).
 
 ## 37.4 Кнопка «Поделиться»
+
+Этот метод и методы из 37.5 и 37.8–37.11 пиши внутри
+`PhotoPagerViewController`. Сам класс откроем в 37.6.
 
 ```swift
     @objc private func shareTapped(_ sender: UIBarButtonItem) {
@@ -383,13 +396,11 @@ AirDrop, сообщения, мессенджеры, «Сохранить в Ф�
 читается как `.popover`, и `popoverPresentationController` не `nil`. Просто
 в компактной ширине поповер **адаптируется** в лист снизу, и якорь не
 используется — строка безвредна, а код один для обоих устройств.
-`UIPopoverPresentationController → UIPresentationController → NSObject` —
+`UIPopoverPresentationController : UIPresentationController : NSObject` —
 это не view и не view controller, а объект, который управляет показом
 (глава 0, раздел 0.6). У него два якоря: `sourceView` для обычных view и
 отдельный `barButtonItem` — потому что `UIBarButtonItem` не view
-(`UIBarItem → NSObject`, раздел 0.8), и `convert` или `frame` у него нет.
-Этот метод и те, что ниже, живут в `PhotoPagerViewController` (37.6), у
-которого есть панель с кнопками.
+(`UIBarItem : NSObject`, раздел 0.8), и `convert` или `frame` у него нет.
 
 ## 37.5 Сохранить в Фото
 
@@ -398,7 +409,7 @@ AirDrop, сообщения, мессенджеры, «Сохранить в Ф�
         guard let image = currentViewer?.imageView.image else { return }
         Task {
             do {
-                try await PHPhotoLibrary.shared().performChanges {
+                try await PHPhotoLibrary.shared().performChanges { @Sendable in
                     PHAssetChangeRequest.creationRequestForAsset(from: image)
                 }
                 showMessage("Сохранено в Фото")
@@ -414,6 +425,10 @@ AirDrop, сообщения, мессенджеры, «Сохранить в Ф�
         present(alert, animated: true)
     }
 ```
+
+`@Sendable in` обязателен: PhotoKit вызывает замыкание на своей фоновой
+очереди. Без пометки Swift 6 считает его привязанным к главному потоку, и
+приложение падает при сохранении (глава 16, раздел 16.10).
 
 **PhotoKit** (фреймворк `Photos`) — доступ к медиатеке. `performChanges`
 выполняет изменение, `PHAssetChangeRequest.creationRequestForAsset`
@@ -458,7 +473,7 @@ UIImageWriteToSavedPhotosAlbum(image, self,
 ```swift
 final class PhotoPagerViewController: UIViewController {
     private let urls: [URL]
-    private var currentIndex: Int
+    private(set) var currentIndex: Int
     private let pageVC = UIPageViewController(transitionStyle: .scroll,
                                               navigationOrientation: .horizontal,
                                               options: [.interPageSpacing: 16])
@@ -588,10 +603,11 @@ extension PhotoPagerViewController: UIPageViewControllerDataSource, UIPageViewCo
 ```swift
 final class PhotoZoomTransition: NSObject, UIViewControllerAnimatedTransitioning {
     private let isPresenting: Bool
-    private let thumbnail: UIImageView
+    private let thumbnail: () -> UIImageView?
     private let fullImageView: () -> UIImageView?
 
-    init(isPresenting: Bool, thumbnail: UIImageView, fullImageView: @escaping () -> UIImageView?) {
+    init(isPresenting: Bool, thumbnail: @escaping () -> UIImageView?,
+         fullImageView: @escaping () -> UIImageView?) {
         self.isPresenting = isPresenting
         self.thumbnail = thumbnail
         self.fullImageView = fullImageView
@@ -603,8 +619,10 @@ final class PhotoZoomTransition: NSObject, UIViewControllerAnimatedTransitioning
 
     func animateTransition(using ctx: UIViewControllerContextTransitioning) {
         let container = ctx.containerView
-        let thumbFrame = thumbnail.convert(thumbnail.bounds, to: container)
-        let flying = UIImageView(image: thumbnail.image)
+        let small = thumbnail()          // миниатюра текущего фото
+        let thumbFrame = small.map { $0.convert($0.bounds, to: container) }
+            ?? CGRect(x: container.bounds.midX, y: container.bounds.midY, width: 1, height: 1)
+        let flying = UIImageView(image: small?.image)
         flying.contentMode = .scaleAspectFill
         flying.clipsToBounds = true
         let duration = transitionDuration(using: ctx)
@@ -619,11 +637,11 @@ final class PhotoZoomTransition: NSObject, UIViewControllerAnimatedTransitioning
             toView.alpha = 0
             container.addSubview(toView)
 
-            let imageSize = thumbnail.image?.size ?? thumbFrame.size
+            let imageSize = small?.image?.size ?? thumbFrame.size
             let endFrame = Self.aspectFitFrame(for: imageSize, in: container.bounds)
             flying.frame = thumbFrame
             container.addSubview(flying)
-            thumbnail.isHidden = true
+            small?.isHidden = true
 
             UIView.animate(withDuration: duration, delay: 0,
                            usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
@@ -631,7 +649,7 @@ final class PhotoZoomTransition: NSObject, UIViewControllerAnimatedTransitioning
                 toView.alpha = 1
             } completion: { _ in
                 flying.removeFromSuperview()
-                self.thumbnail.isHidden = false
+                small?.isHidden = false
                 ctx.completeTransition(!ctx.transitionWasCancelled)
             }
         } else {
@@ -640,10 +658,11 @@ final class PhotoZoomTransition: NSObject, UIViewControllerAnimatedTransitioning
                 return
             }
             let full = fullImageView()
+            flying.image = full?.image ?? small?.image
             flying.frame = full.map { $0.convert($0.bounds, to: container) } ?? container.bounds
             container.addSubview(flying)
             full?.isHidden = true
-            thumbnail.isHidden = true
+            small?.isHidden = true
 
             UIView.animate(withDuration: duration, delay: 0,
                            usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
@@ -651,7 +670,7 @@ final class PhotoZoomTransition: NSObject, UIViewControllerAnimatedTransitioning
                 fromView.alpha = 0
             } completion: { _ in
                 flying.removeFromSuperview()
-                self.thumbnail.isHidden = false
+                small?.isHidden = false
                 full?.isHidden = false
                 ctx.completeTransition(!ctx.transitionWasCancelled)
             }
@@ -676,7 +695,7 @@ final class PhotoZoomTransition: NSObject, UIViewControllerAnimatedTransitioning
 
 1. `containerView` — «сцена» перехода, общий view, в котором на время
    анимации лежат оба экрана.
-2. `thumbnail.convert(thumbnail.bounds, to: container)` — где
+2. `convert($0.bounds, to: container)` у миниатюры — где
    миниатюра находится в координатах сцены. У миниатюры свой `frame`
    внутри ячейки (например, x = 20 в ячейке), а нам нужна её позиция
    на всём экране. `convert(_:to:)` берёт прямоугольник **в своей
@@ -711,10 +730,11 @@ false`).
 
 ```swift
 final class PhotoZoomTransitioningDelegate: NSObject, UIViewControllerTransitioningDelegate {
-    private let thumbnail: UIImageView
+    private let thumbnail: () -> UIImageView?
     private let fullImageView: () -> UIImageView?
 
-    init(thumbnail: UIImageView, fullImageView: @escaping () -> UIImageView?) {
+    init(thumbnail: @escaping () -> UIImageView?,
+         fullImageView: @escaping () -> UIImageView?) {
         self.thumbnail = thumbnail
         self.fullImageView = fullImageView
     }
@@ -747,9 +767,13 @@ final class GalleryViewController: UIViewController {
         nav.modalPresentationStyle = .overFullScreen
         nav.modalPresentationCapturesStatusBarAppearance = true
         nav.overrideUserInterfaceStyle = .dark
-        let delegate = PhotoZoomTransitioningDelegate(thumbnail: thumbnails[index]) { [weak pager] in
-            pager?.currentViewer?.imageView
-        }
+        let delegate = PhotoZoomTransitioningDelegate(
+            thumbnail: { [weak self, weak pager] in
+                self?.thumbnails[pager?.currentIndex ?? index]
+            },
+            fullImageView: { [weak pager] in
+                pager?.currentViewer?.imageView
+            })
         zoomDelegate = delegate
         nav.transitioningDelegate = delegate
         present(nav, animated: true)
@@ -763,10 +787,14 @@ final class GalleryViewController: UIViewController {
   хранится **слабой** ссылкой. Если не держать делегата в свойстве, он
   исчезнет сразу после `present`, и закрытие пройдёт без нашей
   анимации.
-- `fullImageView` — замыкание, а не готовый view: к моменту закрытия
+- `thumbnail` и `fullImageView` — замыкания, а не готовые view: к закрытию
   пользователь мог перелистать на третье фото, и лететь обратно должно
   то, что на экране сейчас. `[weak pager]` — чтобы делегат, который
   живёт в галерее, не удерживал закрытый просмотрщик.
+- Массив `thumbnails` здесь для простоты. В галерее на коллекции миниатюра
+  живёт в ячейке: `(collectionView.cellForItem(at: indexPath) as?
+  PhotoCell)?.imageView`. Для ячейки за экраном это `nil`, и копия улетит
+  в центр экрана.
 - `.overFullScreen` — экран-источник остаётся под новым, поэтому
   работает прозрачность при смахивании (37.3).
 - `PhotoNavigationController` и `modalPresentationCapturesStatusBarAppearance`
@@ -814,7 +842,7 @@ final class GalleryViewController: UIViewController {
 экрана, а не через `navigationBar` — так настройка действует только
 пока этот экран наверху и не «протекает» на другие экраны того же
 навигационного стека. Почему так работает: `navigationItem` — свойство
-**view controller'а** (класс `UINavigationItem → NSObject`, не view),
+**view controller'а** (класс `UINavigationItem : NSObject`, не view),
 панель `UINavigationBar` показывает `navigationItem` верхнего экрана как
 свой `topItem` (на симуляторе `vc.navigationItem === navigationBar.topItem`),
 и Apple пишет, что `standardAppearance` у item'а перекрывает одноимённое
@@ -833,7 +861,7 @@ final class GalleryViewController: UIViewController {
 
 Кнопки системные: `.close` — крестик, `.action` — стандартный значок
 «Поделиться», для сохранения — SF Symbol `square.and.arrow.down`. Сами
-`UIBarButtonItem` — тоже не view (`UIBarItem → NSObject`): их нельзя
+`UIBarButtonItem` — тоже не view (`UIBarItem : NSObject`): их нельзя
 добавить через `addSubview` или повесить на них жест, панель сама рисует
 для каждого кнопку по описанию.
 

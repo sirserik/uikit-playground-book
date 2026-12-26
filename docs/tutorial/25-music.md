@@ -48,9 +48,13 @@ Apps/Music/
 ## 17.1 Треки — публичные mp3
 
 Чтобы не класть аудиофайлы в проект, берём короткие публичные mp3 с
-сервиса **samplelib.com**. У него есть файлы длиной 3, 6, 9, 12 и 15
-секунд с предсказуемыми адресами (мы проверили: все пять отвечают, от
-52 КБ до 307 КБ).
+сервиса **samplelib.com**. У него есть файлы на 3, 6, 9, 12 и 15 секунд с
+предсказуемыми адресами (мы проверили: все пять отвечают, от 52 КБ до
+307 КБ). Длина в имени примерная: «15 секунд» на деле идёт 19,2. Поэтому
+«Night Drive» в списке показывает 0:15, а в плеере — 0:19.
+
+**Чем запускать.** Проект — как в главе 12. Первый экран в `SceneDelegate`:
+`UINavigationController(rootViewController: MusicLibraryViewController())`.
 
 ```swift
 import UIKit
@@ -70,7 +74,7 @@ enum MusicLibrary {
         makeTrack(id: "1", title: "Sunrise", seconds: 3, color: .systemOrange, symbol: "sunrise.fill"),
         makeTrack(id: "2", title: "City Lights", seconds: 6, color: .systemIndigo, symbol: "building.2.fill"),
         makeTrack(id: "3", title: "Rain", seconds: 9, color: .systemTeal, symbol: "cloud.rain.fill"),
-        makeTrack(id: "4", title: "Mountains", seconds: 12, color: .systemGreen, symbol: "mountain.2.fill"),
+        makeTrack(id: "4", title: "Mountains", seconds: 12, color: .systemGreen, symbol: "leaf.fill"),
         makeTrack(id: "5", title: "Night Drive", seconds: 15, color: .systemPurple, symbol: "moon.stars.fill"),
     ]
 
@@ -290,7 +294,9 @@ extension MusicPlayer {
 ```
 
 Этот код живёт в том же файле `MusicPlayer.swift`, что и класс, поэтому
-расширение видит `private`-свойства вроде `observers`.
+расширение видит `private`-свойства вроде `observers`. Расширения из
+17.5–17.7 дописывай **в этот же файл**. Вынесешь в другой — получишь
+«inaccessible due to 'private' protection level».
 
 **Почему нужна отписка.** Представь `subscribe(_ handler:)` без
 отписки. Каждый раз, когда пользователь открывает «Сейчас играет», в
@@ -316,9 +322,9 @@ MusicPlayer.shared.observe(self) { vc, state in
 вручную не нужно — и забыть отписаться невозможно.
 
 Почему не отписка в `deinit`? В Swift 6 `deinit` у класса на main
-actor не изолирован: из него нельзя вызвать метод плеера. Изолированный
-`isolated deinit` появился в Swift 6.2, но требует iOS 18.4 и новее,
-а у нас iOS 15. Слабая ссылка обходит проблему целиком.
+actor не изолирован: из него нельзя вызвать метод плеера. В Swift 6.2
+появился `isolated deinit`, который это умеет. Но со слабой ссылкой
+отписка не нужна вовсе.
 
 **`_ = entry(state)`** — новый подписчик сразу получает текущее
 состояние. Экран открылся посреди трека — и сразу показывает правильное
@@ -810,6 +816,17 @@ playingTrackID` важна: обработчик вызывается четыр
 
 ## 17.9 NowPlaying — лист с «ручкой»
 
+Слово «плеер» в главе относится к четырём разным объектам:
+
+- `AVPlayer` — системный класс, он играет звук и ничего не рисует;
+- `MusicPlayer` — наш класс, держит один `AVPlayer` и состояние;
+- `MiniPlayerView : UIView` — полоска внизу списка;
+- `NowPlayingViewController : UIViewController` — экран «Сейчас играет».
+
+Экран создаётся заново при каждом тапе по полоске и исчезает, когда лист
+закрыли. Музыка не прерывается: звук живёт в `MusicPlayer.shared`, а экраны
+его только показывают.
+
 `presentNowPlaying()` из листинга выше открывает полный плеер листом
 (sheet — экран, который выезжает снизу и лежит поверх текущего):
 
@@ -817,8 +834,8 @@ playingTrackID` важна: обработчик вызывается четыр
   почти во весь экран, сверху видно край предыдущего экрана; на iPad —
   карточка по центру.
 - `sheetPresentationController` (iOS 15+) — настройки листа. Это не
-  view и не view controller: `UISheetPresentationController →
-  UIPresentationController → NSObject`, объект, который управляет
+  view и не view controller: `UISheetPresentationController :
+  UIPresentationController : NSObject`, объект, который управляет
   показом (presentation) и живёт, пока экран показан (глава 0,
   раздел 0.6). `detents` — «фиксаторы», высоты, на которых лист может
   остановиться. `[.large()]` — только полная высота. Можно `[.medium(),
@@ -872,7 +889,7 @@ final class HapticSlider: UISlider {
 }
 ```
 
-**`UISlider` — это `UIControl`.** Лестница: `UISlider → UIControl →
+**`UISlider` — это `UIControl`.** Лестница: `UISlider : UIControl :
 UIView`. От `UIControl` ползунок получает target-action, события
 `UIControl.Event` и состояния `isEnabled`/`isHighlighted`; именно
 поэтому у него есть `addTarget(_:action:for:)` и `addAction(_:for:)`,
@@ -888,8 +905,8 @@ UIView`. От `UIControl` ползунок получает target-action, со�
 **Засечки на числах.** Шкалу делим на 20 участков по 5%. `tick(for:)`
 переводит положение ползунка в номер засечки: значение 0,37 — это 37%,
 × 20 = 7,4, округляем — засечка 7. Сдвинул до 0,41: 8,2 → 8. Номер
-сменился — щелчок. Для трека в 15 секунд одна засечка — это 15 × 5% =
-0,75 секунды перемотки.
+сменился — щелчок. Для трека в 12 секунд одна засечка —
+это 12 × 5% = 0,6 секунды перемотки.
 
 `fraction` пересчитывает значение в долю от 0 до 1 для любого
 диапазона слайдера (не только 0…1). `max(..., .ulpOfOne)` — защита от
@@ -1275,7 +1292,7 @@ let controls = UIStackView(arrangedSubviews: [backJump, backButton, playButton, 
 - Переход по кругу: `(index + offset + count) % count`.
 - Уведомление о конце трека — `didPlayToEndTimeNotification` с
   `object: item`, старое наблюдение снимаем.
-- `UISlider → UIControl → UIView`: target-action и события
+- `UISlider : UIControl : UIView`: target-action и события
   `UIControl.Event`; программная установка `value` action'ы не
   рассылает.
 - Перемотка ползунком: `touchDown` → флаг, `valueChanged` → только

@@ -37,7 +37,7 @@ Auth gate — это **отдельный** `UINavigationController` со сво
 controller), который показывает экраны стопкой: новый экран «кладётся
 сверху» (push) и выезжает справа, кнопка «Назад» или свайп от левого
 края снимают его (pop). Сам он ничего не рисует, кроме панели
-`navigationBar` (`UINavigationBar → UIView`), а экраны держит в
+`navigationBar` (`UINavigationBar : UIView`), а экраны держит в
 массиве `viewControllers` как дочерние контроллеры — тем же
 механизмом containment, что мы разбирали в главе 6. Заголовок «Вход»,
 который каждый экран задаёт через `title`, панель читает из его
@@ -67,9 +67,11 @@ final class AuthGateContainerViewController: UINavigationController {
 
 Разбор:
 
-- Контейнер — наследник `UINavigationController`. `@MainActor` писать
+- Контейнер — наследник `UINavigationController`, то есть он сам и есть
+  навигационный контроллер: со стопкой, панелью и `pushViewController`.
+  Второго `UINavigationController` внутри него нет. `@MainActor` писать
   не нужно: в нашем режиме (Default Actor Isolation = MainActor, см.
-  введение, раздел 0.1) это подразумевается.
+  введение, раздел В.1) это подразумевается.
 - В `init` сначала заполняем собственные свойства, потом создаём экран
   логина и отдаём его родителю как корневой
   (`super.init(rootViewController:)`). Порядок важен: Swift требует
@@ -88,14 +90,15 @@ final class AuthGateContainerViewController: UINavigationController {
 В стеке три экрана:
 
 ```
-[NavigationController]
-        │
-        ├─ LoginViewController       ← rootViewController
-        │       │
-        │       ├─ push → RegisterViewController
-        │       │
-        │       └─ push → ForgotPasswordViewController
+после запуска             [ Login ]
+«Создать аккаунт»         [ Login, Register ]
+«Забыли пароль?»          [ Login, ForgotPassword ]
 ```
+
+В квадратных скобках — стопка `viewControllers` нашего контейнера, верхний
+экран справа. Все три экрана создаёт контейнер. Login сам никого не
+создаёт: он сообщает делегату «хочу на регистрацию», а контейнер делает
+`pushViewController`. Register не «внутри» Login — он лежит над ним.
 
 Login — корневой. Register и Forgot открываются push'ем, закрываются
 кнопкой «Назад» или свайпом от левого края.
@@ -536,13 +539,13 @@ func makeAuthField(placeholder: String, contentType: UITextContentType, secure: 
 Самая важная строка — `textContentType`. Она говорит системе, что это
 за поле: `.username` — логин, `.password` — существующий пароль,
 `.newPassword` — пароль при регистрации. По этим подсказкам iOS
-включает **Password AutoFill**: над клавиатурой появляется
-предложение подставить сохранённые логин и пароль, а на экране
-регистрации — предложение сгенерировать надёжный пароль и сохранить
-его в связку ключей. Человеку не нужно ничего запоминать, а тебе —
-писать ни строчки кода хранения пароля. (Чтобы iOS предлагала
-пароль именно от твоего сайта, настраивают Associated Domains —
-связку приложения с доменом; это тема за пределами главы.)
+включает **Password AutoFill**: над клавиатурой появляется кнопка с
+ключом, через неё человек подставляет сохранённые логин и пароль. Чтобы
+iOS сама предлагала пароль от твоего сервиса, генерировала надёжный
+пароль при регистрации и предлагала его сохранить, приложение связывают с
+доменом сайта — Associated Domains. У playground'а домена нет, поэтому
+этих предложений ты не увидишь. Код при этом правильный, ошибки ты не
+сделал.
 
 Остальное:
 
@@ -555,12 +558,12 @@ func makeAuthField(placeholder: String, contentType: UITextContentType, secure: 
   адрес по словарю.
 - `.emailAddress` — клавиатура с `@` и точкой на виду.
 - Высота поля не меньше 44 точек — минимальный размер области касания
-  по HIG, в неё уверенно попадает палец. Свой `intrinsicContentSize` у
-  пустого поля без рамки всего 22 точки в высоту, поэтому без
-  констрейнта поля получились бы низкими.
+  по HIG, в неё уверенно попадает палец. Собственная
+  высота (`intrinsicContentSize`) у поля со скруглённой рамкой —
+  34 точки, поэтому добавляем констрейнт «не меньше 44».
 
 **Проверка на лету** — на каждое изменение текста. `UITextField` —
-контрол (`UITextField → UIControl → UIView`), поэтому о правках он
+контрол (`UITextField : UIControl : UIView`), поэтому о правках он
 сообщает через target-action, как кнопка о нажатии. События у него
 свои: `.editingDidBegin` (поле стало first responder), `.editingChanged`
 (текст изменился), `.editingDidEnd` и `.editingDidEndOnExit` (нажали
@@ -573,10 +576,12 @@ Return). Для тонкого контроля есть ещё делегат `
 emailField.addTarget(self, action: #selector(textChanged), for: .editingChanged)
 passwordField.addTarget(self, action: #selector(textChanged), for: .editingChanged)
 
+private var isLoading = false   // идёт запрос на сервер
+
 @objc private func textChanged() {
     let emailOk = MockAuthService.isValidEmail(emailField.text ?? "")
     let passOk = (passwordField.text?.count ?? 0) >= 6
-    loginButton.isEnabled = emailOk && passOk
+    loginButton.isEnabled = emailOk && passOk && !isLoading
     errorLabel.isHidden = true
 }
 ```
@@ -587,6 +592,10 @@ passwordField.addTarget(self, action: #selector(textChanged), for: .editingChang
 кнопка на `UIButton.Configuration` сама становится бледной при
 `isEnabled = false`. Заодно прячем прошлую ошибку — человек уже
 исправляет ввод.
+
+`!isLoading` нужен вот зачем. Пока идёт запрос, человек может поправить
+букву в поле, и пересчёт снова включил бы кнопку: второй тап отправил бы
+второй запрос. Флаг поднимает `startLoading()`, опускает `stopLoading()`.
 
 `.editingChanged` приходит на каждую правку **пользователя**. Когда ты
 сам присваиваешь `field.text` в коде, событие не рассылается: контролы
@@ -619,6 +628,7 @@ UIKit шлют действия только в ответ на действия
 }
 
 private func startLoading() {
+    isLoading = true
     view.endEditing(true)
     loginButton.isEnabled = false
     var cfg = loginButton.configuration
@@ -736,7 +746,8 @@ passwordField.passwordRules = UITextInputPasswordRules(
 )
 ```
 
-Когда iOS предлагает «надёжный пароль» в поле с `.newPassword`, она
+Когда iOS предлагает «надёжный пароль» в поле с `.newPassword` (для этого
+нужны Associated Domains, см. 8.5), она
 учтёт эти правила: не короче 10 символов, обязательно строчная,
 заглавная и цифра.
 
@@ -753,6 +764,11 @@ agreeButton.addTarget(self, action: #selector(toggleAgree), for: .touchUpInside)
     validateForm()
 }
 ```
+
+Тип кнопки здесь `.custom`, а не `.system`. Системная в состоянии
+`.selected` сама рисует под заголовком цветную плашку, и галочки за ней не
+видно. У `.custom` заголовок по умолчанию белый, поэтому цвет текста
+задаём сами: `setTitleColor(.label, for: .normal)`.
 
 Ни `UISwitch`, ни `UISegmentedControl` — просто `UIButton` с двумя
 картинками из SF Symbols: пустой квадрат для обычного состояния
@@ -790,22 +806,32 @@ VoiceOver обычно озвучивает такую кнопку как «в�
     sendButton.configuration = cfg
     sendButton.isEnabled = false
     Task { [weak self] in
-        try? await MockAuthService.sendResetEmail(email: email)
+        var failure: String?
+        do {
+            try await MockAuthService.sendResetEmail(email: email)
+        } catch {
+            failure = error.localizedDescription
+        }
         guard let self else { return }
         var cfg = self.sendButton.configuration
         cfg?.showsActivityIndicator = false
         self.sendButton.configuration = cfg
         self.sendButton.isEnabled = true
+        self.successLabel.text = failure
+            ?? "Если такой адрес зарегистрирован, мы отправили на него письмо."
+        self.successLabel.textColor = failure == nil ? .label : .systemRed
         self.successLabel.isHidden = false
     }
 }
 ```
 
-`try?` превращает любую ошибку в `nil`: результат нам не важен. Текст
-сообщения — «Если такой адрес зарегистрирован, мы отправили на него
-письмо». Не «письмо отправлено» и не «такого адреса нет» — по той же
-причине, что и в 8.4: экран восстановления не должен подсказывать,
-какие email есть в базе.
+Сервер на такой запрос всегда отвечает одинаково — есть адрес в базе или
+нет. Поэтому и мы пишем «Если такой адрес зарегистрирован, мы отправили
+на него письмо». Не «письмо отправлено» и не «такого адреса нет» — по той
+же причине, что и в 8.4: экран не должен подсказывать, какие email есть в
+базе. А вот сбой сети или опечатку в адресе скрывать нельзя: письмо не
+ушло, и человек должен об этом узнать. Поэтому здесь `do/catch`, и текст
+ошибки выводим красным.
 
 В реальности сервер пришлёт письмо со ссылкой, по которой откроется
 страница с формой нового пароля. Эта часть обычно живёт **вне**
@@ -1003,6 +1029,8 @@ func makeScrollingForm(in view: UIView, arrangedSubviews: [UIView]) -> UIScrollV
 
         stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 32),
         stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -32),
+        scroll.contentLayoutGuide.widthAnchor.constraint(
+            equalTo: scroll.frameLayoutGuide.widthAnchor),
         stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 24),
         stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -24),
     ])
@@ -1018,6 +1046,7 @@ final class LoginViewController: UIViewController {
     private let passwordField = makeAuthField(placeholder: "Пароль", contentType: .password, secure: true)
     private let loginButton = UIButton(configuration: .filled())
     private let errorLabel = UILabel()
+    private var isLoading = false
 
     init(brandColor: UIColor) {
         self.brandColor = brandColor
@@ -1063,7 +1092,7 @@ final class LoginViewController: UIViewController {
     @objc private func textChanged() {
         let emailOk = MockAuthService.isValidEmail(emailField.text ?? "")
         let passOk = (passwordField.text?.count ?? 0) >= 6
-        loginButton.isEnabled = emailOk && passOk
+        loginButton.isEnabled = emailOk && passOk && !isLoading
         errorLabel.isHidden = true
     }
 
@@ -1086,6 +1115,7 @@ final class LoginViewController: UIViewController {
     }
 
     private func startLoading() {
+        isLoading = true
         view.endEditing(true)
         loginButton.isEnabled = false
         var cfg = loginButton.configuration
@@ -1095,6 +1125,7 @@ final class LoginViewController: UIViewController {
     }
 
     private func stopLoading() {
+        isLoading = false
         var cfg = loginButton.configuration
         cfg?.showsActivityIndicator = false
         cfg?.title = "Войти"
@@ -1133,12 +1164,14 @@ final class RegisterViewController: UIViewController {
     weak var delegate: RegisterViewControllerDelegate?
     private let brandColor: UIColor
     private var agreed = false
+    private var isLoading = false
 
     private let emailField = makeAuthField(placeholder: "Email", contentType: .username, secure: false)
     private let passwordField = makeAuthField(placeholder: "Пароль", contentType: .newPassword, secure: true)
     private let confirmField = makeAuthField(placeholder: "Повтори пароль", contentType: .newPassword, secure: true)
     private let strengthLabel = UILabel()
-    private let agreeButton = UIButton(type: .system)
+    private let errorLabel = UILabel()
+    private let agreeButton = UIButton(type: .custom)
     private let submitButton = UIButton(configuration: .filled())
 
     init(brandColor: UIColor) {
@@ -1161,9 +1194,16 @@ final class RegisterViewController: UIViewController {
         strengthLabel.adjustsFontForContentSizeCategory = true
         strengthLabel.isHidden = true
 
+        errorLabel.textColor = .systemRed
+        errorLabel.font = .preferredFont(forTextStyle: .footnote)
+        errorLabel.adjustsFontForContentSizeCategory = true
+        errorLabel.numberOfLines = 0
+        errorLabel.isHidden = true
+
         agreeButton.setImage(UIImage(systemName: "square"), for: .normal)
         agreeButton.setImage(UIImage(systemName: "checkmark.square.fill"), for: .selected)
         agreeButton.setTitle("  Согласен с условиями", for: .normal)
+        agreeButton.setTitleColor(.label, for: .normal)
         agreeButton.contentHorizontalAlignment = .leading
         agreeButton.addTarget(self, action: #selector(toggleAgree), for: .touchUpInside)
 
@@ -1179,7 +1219,8 @@ final class RegisterViewController: UIViewController {
         }
 
         _ = makeScrollingForm(in: view, arrangedSubviews: [
-            emailField, passwordField, strengthLabel, confirmField, agreeButton, submitButton,
+            emailField, passwordField, strengthLabel, confirmField,
+            agreeButton, errorLabel, submitButton,
         ])
     }
 
@@ -1190,6 +1231,7 @@ final class RegisterViewController: UIViewController {
     }
 
     @objc private func validateForm() {
+        errorLabel.isHidden = true
         let password = passwordField.text ?? ""
         switch Self.passwordStrength(password) {
         case .weak:
@@ -1207,22 +1249,35 @@ final class RegisterViewController: UIViewController {
             && password.count >= 6
             && password == confirmField.text
             && agreed
+            && !isLoading
     }
 
     @objc private func submitTapped() {
         let email = emailField.text ?? ""
         let password = passwordField.text ?? ""
         view.endEditing(true)
-        submitButton.isEnabled = false
+        setLoading(true)
         Task { [weak self] in
             do {
                 let token = try await MockAuthService.register(email: email, password: password)
                 guard let self else { return }
+                self.setLoading(false)
                 self.delegate?.register(self, didSucceedWith: token)
             } catch {
-                self?.validateForm()
+                guard let self else { return }
+                self.setLoading(false)
+                self.errorLabel.text = error.localizedDescription
+                self.errorLabel.isHidden = false
+                UIAccessibility.post(notification: .announcement,
+                                     argument: error.localizedDescription)
             }
         }
+    }
+
+    private func setLoading(_ loading: Bool) {
+        isLoading = loading
+        submitButton.configuration?.showsActivityIndicator = loading
+        validateForm()
     }
 }
 
@@ -1248,10 +1303,15 @@ final class ForgotPasswordViewController: UIViewController {
         cfg.baseBackgroundColor = brandColor
         sendButton.configuration = cfg
         sendButton.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
-        successLabel.text = "Если такой адрес зарегистрирован, мы отправили на него письмо."
+        sendButton.isEnabled = false
+        emailField.addTarget(self, action: #selector(emailChanged), for: .editingChanged)
         successLabel.numberOfLines = 0
         successLabel.isHidden = true
         _ = makeScrollingForm(in: view, arrangedSubviews: [emailField, sendButton, successLabel])
+    }
+
+    @objc private func emailChanged() {
+        sendButton.isEnabled = MockAuthService.isValidEmail(emailField.text ?? "")
     }
 
     @objc private func sendTapped() {
@@ -1262,17 +1322,34 @@ final class ForgotPasswordViewController: UIViewController {
         sendButton.configuration = cfg
         sendButton.isEnabled = false
         Task { [weak self] in
-            try? await MockAuthService.sendResetEmail(email: email)
+            var failure: String?
+            do {
+                try await MockAuthService.sendResetEmail(email: email)
+            } catch {
+                failure = error.localizedDescription
+            }
             guard let self else { return }
             var cfg = self.sendButton.configuration
             cfg?.showsActivityIndicator = false
             self.sendButton.configuration = cfg
             self.sendButton.isEnabled = true
+            self.successLabel.text = failure
+                ?? "Если такой адрес зарегистрирован, мы отправили на него письмо."
+            self.successLabel.textColor = failure == nil ? .label : .systemRed
             self.successLabel.isHidden = false
         }
     }
 }
 ```
+
+Поля и кнопки — свойства экрана: объекты создаются вместе с ним, ещё до
+`viewDidLoad`. Но создать view — не значит показать: на экране они
+появятся, только когда `makeScrollingForm` положит их в стек. Свойствами
+они сделаны потому, что к ним обращаются другие методы.
+
+`makeScrollingForm` возвращает scroll view, но нам он не нужен, поэтому
+`_ =`. Пропасть он не может: внутри функции его положили через
+`addSubview`, а view держит всё, что в неё положено.
 
 Про `makeScrollingForm` — общую функцию раскладки формы — стоит
 сказать отдельно. У `UIScrollView` два «прямоугольника», и оба —
@@ -1285,10 +1362,10 @@ layout guide, а не view (глава 0, раздел 0.5):
 Стек привязан боками к **рамке** (ширина формы = ширина экрана минус
 по 24 точки с каждой стороны), а верхом и низом — к **содержимому**.
 Поэтому высота содержимого равна высоте стека плюс по 32 точки сверху
-и снизу, а по горизонтали к `contentLayoutGuide` не привязано ничего —
-ширина содержимого остаётся нулевой, и горизонтальная прокрутка не
-включается. Мы проверили это на симуляторе: при трёх надписях в стеке
-высотой 85 точек `contentSize` получился (0, 149) — 85 + 32 + 32.
+и снизу. Ширину содержимого задаём отдельно: она равна ширине рамки,
+поэтому вбок форма не ездит. Не пропускай эту строку: без неё ширина
+содержимого — ноль, и UIKit не сможет сам докрутить форму к активному
+полю, поле останется под клавиатурой.
 Нижний край scroll view — `keyboardLayoutGuide.topAnchor` (8.5):
 когда клавиатура выезжает, рамка укорачивается, содержимое становится
 выше рамки, и форму можно прокрутить до последнего поля. То же

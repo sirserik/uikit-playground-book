@@ -20,7 +20,9 @@ Isolation. А в конце соберём фундамент в работаю�
 
 ## 5.1 App → Scene → VC: три уровня
 
-С iOS 13 у приложения на UIKit **три** уровня сверху вниз:
+С iOS 13 у приложения на UIKit **три** уровня сверху вниз. Это схема
+**вложенности** — кто в ком находится, — а не наследования: сцена не
+наследует приложение, она в нём живёт (урок 2).
 
 ```
 UIApplication                  ← процесс, один на всё приложение
@@ -61,7 +63,7 @@ Split View, несколько окон в Stage Manager. Каждое тако�
 Кто здесь кто по родословной: `UIApplication` и `UIScene` (а значит,
 и `UIWindowScene`) — наследники `UIResponder`, то есть звенья
 responder chain, но не view; `UISceneSession` — просто `NSObject`;
-окно — view (`UIWindow → UIView`). Подробно — глава 0, раздел 0.7.
+окно — view (`UIWindow : UIView`). Подробно — глава 0, раздел 0.7.
 
 На двух верхних уровнях — свой **делегат**. Делегат — объект, которому
 система сообщает о событиях и у которого спрашивает решения («что
@@ -302,7 +304,8 @@ launcherRoot = nav
  → iOS показывает launch screen (глава 1)
  → процесс запускается, создаётся UIApplication и AppDelegate
  → AppDelegate.application(_:didFinishLaunchingWithOptions:)
- → AppDelegate.application(_:configurationForConnecting:options:)
+  → AppDelegate.application(_:configurationForConnecting:options:)
+      (только если сцена создаётся впервые — первый запуск после установки)
  → SceneDelegate.scene(_:willConnectTo:options:)  ← создаём окно и лаунчер
  → SceneDelegate.sceneWillEnterForeground(_:)
  → SceneDelegate.sceneDidBecomeActive(_:)          ← приложение готово к касаниям
@@ -312,7 +315,9 @@ launcherRoot = nav
 Сколько миллисекунд уходит на каждый шаг, зависит от устройства,
 размера приложения и того, что ты делаешь в этих методах. Порядок же
 одинаков всегда: делегат приложения → делегат сцены → первый экран →
-активная сцена. Поэтому в `didFinishLaunching` и `willConnectTo` не
+активная сцена. Одна оговорка: `configurationForConnecting` зовут только
+для новой сцены. iOS помнит её между запусками, и на втором холодном
+старте этого вызова уже нет. Поэтому в `didFinishLaunching` и `willConnectTo` не
 делают ничего долгого (скачивание, тяжёлые вычисления): пока они не
 вернут управление, пользователь смотрит на launch screen.
 
@@ -388,7 +393,7 @@ let bgObs = NotificationCenter.default.addObserver(
 
 ## 5.7 MainActor под капотом
 
-Во введении (раздел 0.1) мы включили в проекте три настройки. Теперь
+Во введении (раздел В.1) мы включили в проекте три настройки. Теперь
 посмотрим, что они меняют в коде.
 
 **Весь UIKit помечен `@MainActor` самой Apple.** `UIView`,
@@ -417,7 +422,7 @@ final class Counter {
 где интерфейс, и гонка «обновил лейбл из фона» становится ошибкой
 компиляции, а не редким падением у пользователя. В режиме Swift 6
 большинство таких нарушений — ошибки, в режиме Swift 5 —
-предупреждения (введение, раздел 0.2).
+предупреждения (введение, раздел В.2).
 
 ### Когда нужен `nonisolated`
 
@@ -503,7 +508,11 @@ final class DemoViewController: UIViewController {
 продолжается — снова на главном потоке, и лейбл можно менять.
 
 **`Task.detached { … }`** — «отсоединённая» задача: ничего не
-наследует от места, где её создали, и выполняется не на главном потоке.
+наследует от места, где её создали, и её код выполняется не на главном
+потоке. Но функции, которые она зовёт, остаются там, где объявлены. Если
+`PostAPI` — обычная структура проекта, она привязана к главному потоку
+(Default Actor Isolation), и `fetch()` вернётся на него. Чтобы запрос
+действительно шёл в фоне, пометь `nonisolated` и `PostAPI`, и `Post`.
 Трогать из неё интерфейс напрямую нельзя — на главный поток переходим
 явно:
 
@@ -732,7 +741,7 @@ enum Spacing {
 | `App/AppDelegate.swift`, `App/SceneDelegate.swift` | 5 |
 | `Common/DesignSystem.swift` | 5 |
 
-И настройки из введения (раздел 0.1): нет `Main.storyboard` и ссылок
+И настройки из введения (раздел В.1): нет `Main.storyboard` и ссылок
 на него, минимальная версия iOS 15.0, Swift 6.
 
 Если перемещаешь файлы по папкам в Xcode — перетаскивай их внутри
@@ -819,7 +828,7 @@ active` (эти шесть строк мы получили, запустив pl
   `launcherRoot`, чтобы возвращаться к тому же экрану — и чтобы не
   освободился активный координатор.
 - Порядок при запуске: `didFinishLaunching` → `configurationForConnecting`
-  → `willConnectTo` → `willEnterForeground` → `didBecomeActive`. Долгой
+  (только для новой сцены) → `willConnectTo` → `willEnterForeground` → `didBecomeActive`. Долгой
   работы в этих методах быть не должно.
 - Для событий жизненного цикла вне `SceneDelegate` удобны уведомления
   `NotificationCenter` (`UIScene.willDeactivateNotification` и

@@ -148,6 +148,21 @@ private let pageController = UIPageViewController(
 - `navigationOrientation: .horizontal` — листать влево-вправо.
   `.vertical` — вверх-вниз; так иногда делают ленты в духе «историй».
 
+Кто в ком лежит (отступ — «внутри»):
+
+```
+OnboardingViewController             экран, его создаёт координатор
+    pageControl                      точки
+    skipButton, nextButton           кнопки
+    pageController                   контейнер, его создаём мы
+        OnboardingPageViewController страница, её создаёт makePage(at:)
+            иконка, заголовок, текст
+```
+
+Это вложенность, не наследование: наш экран **не** наследник
+`UIPageViewController`, он его **содержит**. Все три — самостоятельные
+view controller'ы.
+
 Контейнер нужно встроить в наш экран как **дочерний view
 controller** (child view controller). Это отдельный механизм UIKit —
 **containment** («вложение» view controller'ов): родитель не просто
@@ -179,8 +194,8 @@ private func embedPageController() {
 Apple про контейнерные view controller'ы:
 
 1. `addChild(pageController)` — создаём связь «родитель — ребёнок»:
-   у `pageController.parent` появляется наш экран, а сам он попадает
-   в массив `children`. Внутри `addChild` UIKit сам зовёт у ребёнка
+   у `pageController.parent` появляется наш экран, а
+`pageController` попадает в массив `children` нашего экрана. Внутри `addChild` UIKit сам зовёт у ребёнка
    `willMove(toParent:)`.
 2. Кладём `pageController.view` в свою иерархию и растягиваем на весь
    экран **констрейнтами**. Констрейнт (constraint) — правило
@@ -243,6 +258,11 @@ func pageViewController(_ pageViewController: UIPageViewController,
     return makePage(at: current.index + 1)
 }
 ```
+
+Не путай два похожих имени. `OnboardingPage` — это **данные**: три
+строки, ни одной view. `OnboardingPageViewController` — **экран**, который
+получает такую структуру и строит из неё надписи и картинку. Контейнеру
+нужны экраны, поэтому на каждую структуру создаём по контроллеру.
 
 Контейнер передаёт текущую страницу и спрашивает соседнюю. Чтобы
 ответить, нужно знать **номер** текущей страницы. Можно было бы
@@ -323,7 +343,7 @@ pageControl.addTarget(self, action: #selector(pageControlChanged), for: .valueCh
   «пользователь сменил страницу через точки».
 
 `addTarget` здесь есть потому, что `UIPageControl` — контрол:
-`UIPageControl → UIControl → UIView`. Точки — не просто картинка, а
+`UIPageControl : UIControl : UIView`. Точки — не просто картинка, а
 view, которая умеет отслеживать касания и рассылать события
 target-action. У `UILabel` или `UIImageView` такого метода нет — они
 не наследуют `UIControl` (таблица «кто контрол, а кто нет» — глава 0,
@@ -502,10 +522,11 @@ private func markSeen() {
 «не видел» получается само собой, без отдельной проверки.
 
 `shouldShow(for:)` сделан **статическим**, чтобы координатор мог
-спросить «нужно ли показывать?», не создавая сам экран. Создавать
-контроллер ради одной проверки расточительно: пришлось бы собирать
-кнопки, констрейнты, контейнер — и выбросить. Решение принимается
-статическим методом, а экран создаётся, только если ответ «да».
+спросить «нужно ли показывать?», не создавая сам экран. Экрану при
+создании нужно сразу отдать замыкание `onFinish`, а координатор ещё не
+решил, будет ли этот экран вообще. Вопрос «показывать ли» не требует
+ни одного свойства экрана, поэтому это статический метод, а сам экран
+создаётся, только если ответ «да».
 
 Этот приём повторяется во всех гейтах книги: у каждого есть
 `shouldShow(for: AppManifest) -> Bool`. Координатор зовёт их по
@@ -835,11 +856,36 @@ private final class OnboardingPageViewController: UIViewController {
         stack.spacing = 16
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        
+        // Прокрутка нужна для крупного шрифта. Короткий текст стоит по
+        // центру, длинный прокручивается и не заезжает под кнопки.
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        view.addSubview(scroll)
+
+        let safe = view.safeAreaLayoutGuide
+        let content = scroll.contentLayoutGuide
+        let noExtraHeight = content.heightAnchor
+            .constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
+        noExtraHeight.priority = .defaultLow
         NSLayoutConstraint.activate([
-            stack.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor, constant: -40),
-            stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor, constant: -16),
+            scroll.topAnchor.constraint(equalTo: safe.topAnchor, constant: 56),
+            scroll.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -140),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            content.heightAnchor.constraint(
+                greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor),
+            noExtraHeight,
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            stack.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor),
+            stack.leadingAnchor.constraint(
+                equalTo: view.layoutMarginsGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(
+                equalTo: view.layoutMarginsGuide.trailingAnchor, constant: -16),
         ])
     }
 }
